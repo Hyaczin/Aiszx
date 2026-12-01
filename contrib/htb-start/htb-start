@@ -68,6 +68,14 @@ Usage:
 MODE    $(printf '%s | ' $(modes))a .ovpn file name in the VPN folder
         omitted: the profile you used last
 
+Quick start:
+  bash contrib/htb-start/htb-start setup   once, from the Aiszx checkout
+  (save your HTB .ovpn files in $HTB_VPN_DIR)
+  htb-start labs                           connect; prints LHOST
+  htb-start status                         what is imported and connected
+  echo \$LHOST                              set in every new bash terminal
+  htb-start down                           disconnect
+
 VPN folder : $HTB_VPN_DIR
 Config     : $CONF
 EOF

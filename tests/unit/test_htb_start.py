@@ -120,6 +120,7 @@ def test_help_names_the_modes_and_has_no_tmux(tmp_path):
     assert res.returncode == 0, res.stderr
     assert "academy | exam | labs |" in res.stdout
     assert "tmux" not in res.stdout
+    assert "Quick start:" in res.stdout and "htb-start labs" in res.stdout
 
 
 @needs_bash

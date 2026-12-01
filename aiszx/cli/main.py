@@ -51,13 +51,28 @@ def _common_options() -> argparse.ArgumentParser:
     return common
 
 
+QUICK_START = """\
+quick start:
+  pentest.py init                                  set up the data directory (once, and after upgrades)
+  pentest.py engagement add htb-labs --name "HTB labs"
+  pentest.py -e htb-labs target add IP --scope     register a target and put exactly that IP in scope
+  pentest.py -e htb-labs full IP                   recon + enumeration + assessment
+  pentest.py -e htb-labs hints list IP             host names seen; then: hints accept IP NAME
+  pentest.py -e htb-labs enumerate IP              enumerate again with accepted names
+  pentest.py -e htb-labs findings list IP          what was found
+  pentest.py -e htb-labs report IP                 Markdown, HTML and JSON report
+
+Run `pentest.py COMMAND --help` for command details, `pentest.py doctor` to check the installation."""
+
+
 def build_parser() -> argparse.ArgumentParser:
     common = _common_options()
     parser = argparse.ArgumentParser(
         prog="pentest.py",
         parents=[common],
         description="Aiszx: reconnaissance, enumeration and assessment framework for AUTHORISED testing.",
-        epilog="Run `pentest.py COMMAND --help` for command details.",
+        epilog=QUICK_START,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--version", action="version", version=f"Aiszx {__version__}")
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
