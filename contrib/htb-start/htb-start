@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# htb-start: HackTheBox VPN (through NetworkManager) + a 2x2 tmux workspace for Aiszx on Parrot OS.
+# htb-start: HackTheBox VPN through NetworkManager, with $LHOST in your shells, on Parrot OS.
 #
-# Optional helper shipped with Aiszx. It is not part of the Aiszx core: it needs a desktop session,
-# NetworkManager with the OpenVPN plugin, tmux and a terminal emulator.
+# Optional helper shipped with Aiszx. It is not part of the Aiszx core: it needs NetworkManager
+# with the OpenVPN plugin.
 #
 # Your settings live outside the repository, in ~/.config/aiszx/htb-start.conf
 # (template: htb-start.conf.example next to this script). Nothing personal is stored here.
@@ -19,30 +19,21 @@ declare -A HTB_PATTERNS=(
   [academy]="academy-regular*.ovpn"
   [labs]="machines_*.ovpn lab_*.ovpn starting_point*.ovpn"
 )
-declare -A HTB_ENGAGEMENTS=(
-  [exam]="htb-exam"
-  [academy]="htb-academy"
-  [labs]="htb-labs"
-)
 HTB_NM_PREFIX="htb-"
 HTB_NEVER_DEFAULT=yes
 HTB_PERSISTENT=yes
-HTB_TMUX_SESSION="htb"
-HTB_TMUX_MOUSE=on
-HTB_TERMINAL="mate-terminal --maximize -x"
 HTB_TUN_PREFIX="tun"
-HTB_TUN_WAIT=120
 HTB_WATCH_INTERVAL=5
-HTB_FALLBACK_DIR="$HOME"
-HTB_AISZX=""
-HTB_PANE_TR_CMD=""
-HTB_PANE_BL_CMD=""
-HTB_PANE_BR_CMD=""
+# No longer used (the tmux workspace was removed). Declared so that older config files still load.
+declare -A HTB_ENGAGEMENTS=()
 
 CONF="${HTB_START_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/aiszx/htb-start.conf}"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/aiszx/htb-start"
 BIN_LINK="$HOME/.local/bin/htb-start"
 AUTOSTART="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/htb-start.desktop"
+BASHRC="$HOME/.bashrc"
+RC_BEGIN="# >>> htb-start (LHOST) >>>"
+RC_END="# <<< htb-start (LHOST) <<<"
 
 die()  { printf '\e[31m[!]\e[0m %s\n' "$*" >&2; exit 1; }
 info() { printf '\e[32m[+]\e[0m %s\n' "$*" >&2; }
@@ -56,26 +47,26 @@ if [[ -f $CONF ]]; then
   source "$CONF"
 fi
 
-PENTEST="${HTB_AISZX:-$HERE/../../pentest.py}"
-RCFILE="$STATE_DIR/pane.bashrc"
-
 usage() {
   cat <<EOF
-htb-start: HackTheBox VPN (NetworkManager) + 2x2 tmux workspace for Aiszx
+htb-start: HackTheBox VPN through NetworkManager
 
 Usage:
-  htb-start [MODE] [TARGET]          connect MODE and open (or reuse) the tmux workspace
-  htb-start --auto                   same, with the profile you used last (login autostart)
-  htb-start setup [--no-autostart]   link into ~/.local/bin, create your config, add login autostart
-  htb-start sync                     import new/changed .ovpn files into NetworkManager, drop deleted ones
-  htb-start status                   profiles, active VPN, LHOST, workspace session
+  htb-start [MODE]                   connect MODE (disconnects any other HTB VPN)
+  htb-start status                   files, modes, NetworkManager profiles, LHOST
   htb-start down                     disconnect the HTB VPN
-  htb-start uninstall                remove the link, the autostart entry and the ${HTB_NM_PREFIX}* profiles
+  htb-start sync                     import new/changed .ovpn files, drop deleted ones
+  htb-start watch                    keep syncing the folder and show VPN changes (Ctrl+C stops)
+  htb-start lhost                    print the VPN address (exit 1 if the VPN is down)
+  htb-start setup [--no-autostart] [--no-bashrc]
+                                     link into ~/.local/bin, create your config, add login autostart
+                                     and \$LHOST in ~/.bashrc
+  htb-start uninstall                remove the link, the autostart entry, the ~/.bashrc block
+                                     and the ${HTB_NM_PREFIX}* profiles
+  htb-start --auto                   login autostart: connect the last profile, then watch quietly
 
 MODE    $(printf '%s | ' $(modes))a .ovpn file name in the VPN folder
         omitted: the profile you used last
-TARGET  an Aiszx target (IP or hostname) registered in the mode's engagement;
-        the work panes open in its workspace
 
 VPN folder : $HTB_VPN_DIR
 Config     : $CONF
@@ -136,7 +127,7 @@ pick() {  # choose one of the arguments (menu on the terminal)
 }
 
 resolve_profile() {  # spec (@last | mode | file.ovpn) -> file name in the VPN folder
-  local spec=$1 base
+  local spec=$1 base saved choice
   local -a c=()
   case $spec in
     @last)
@@ -149,9 +140,18 @@ resolve_profile() {  # spec (@last | mode | file.ovpn) -> file name in the VPN f
       echo "$base"; return 0 ;;
     *)
       [[ -n ${HTB_PATTERNS[$spec]+x} ]] || die "unknown mode '$spec' (modes: $(modes | paste -sd' '))"
-      mapfile -t c < <(matches "$spec") ;;
+      mapfile -t c < <(matches "$spec")
+      [[ ${#c[@]} -gt 0 ]] || die "no .ovpn file for '$spec' in $HTB_VPN_DIR (download it from HackTheBox and put it there)"
+      # remembered choice for this mode, as long as that file is still a match
+      saved=$(state_get "choice_$spec")
+      if [[ ${#c[@]} -gt 1 && -n $saved ]] && printf '%s\n' "${c[@]}" | grep -Fxq -- "$saved"; then
+        echo "$saved"; return 0
+      fi
+      choice=$(pick "${c[@]}")
+      [[ ${#c[@]} -eq 1 ]] || state_set "choice_$spec" "$choice"
+      echo "$choice"; return 0 ;;
   esac
-  [[ ${#c[@]} -gt 0 ]] || die "no .ovpn file for '$spec' in $HTB_VPN_DIR (download it from HackTheBox and put it there)"
+  [[ ${#c[@]} -gt 0 ]] || die "no .ovpn file in $HTB_VPN_DIR (download one from HackTheBox and put it there)"
   pick "${c[@]}"
 }
 
@@ -221,7 +221,7 @@ dir_sig() {
 }
 
 connect() {  # file name
-  local base=$1 id a
+  local base=$1 id a tries=0
   id=$(conn_id "$base")
   if ! conn_exists "$id"; then sync_profiles; fi
   conn_exists "$id" || die "NetworkManager has no profile $id"
@@ -232,164 +232,73 @@ connect() {  # file name
     info "$id is already connected"
   else
     info "connecting $id"
-    until nmcli --wait 60 connection up id "$id"; do
-      read -rp "Connection failed. Retry? [Y/n] " a
-      [[ ${a,,} == n ]] && return 1
+    until nmcli --wait 60 connection up id "$id" >/dev/null; do
+      if [[ -t 0 ]]; then
+        read -rp "Connection failed. Retry? [Y/n] " a || return 1
+        [[ ${a,,} == n ]] && return 1
+      else
+        tries=$((tries + 1))
+        [[ $tries -lt 3 ]] || { warn "could not connect $id"; return 1; }
+        sleep 10
+      fi
     done
   fi
   state_set last_profile "$base"
 }
 
-# ── Aiszx workspace ────────────────────────────────────────────────────────────────────────
-json_field() { python3 -c 'import json, sys; print(json.load(sys.stdin).get(sys.argv[1]) or "")' "$1"; }
-
-WS="" WS_NOTE=""
-workspace_for() {  # mode target -> sets WS and WS_NOTE
-  local mode=$1 target=$2 slug json
-  WS="" WS_NOTE=""
-  slug=${HTB_ENGAGEMENTS[$mode]:-}
-  if [[ -z $mode || -z $slug ]]; then
-    WS_NOTE="no Aiszx engagement configured for mode '${mode:-?}'"
-  elif [[ ! -f $PENTEST ]]; then
-    WS_NOTE="Aiszx not found at $PENTEST (set HTB_AISZX in $CONF)"
-  else
-    if [[ -n $target ]]; then
-      if json=$(python3 "$PENTEST" -e "$slug" target show "$target" --json 2>/dev/null); then
-        WS=$(json_field workspace <<<"$json")
-      else
-        WS_NOTE="$target is not a target in '$slug' yet: python3 $PENTEST -e $slug target add $target"
-      fi
-    fi
-    if [[ -z $WS ]]; then
-      if json=$(python3 "$PENTEST" engagement show "$slug" --json 2>/dev/null); then
-        WS=$(json_field workspace <<<"$json")
-      else
-        WS_NOTE="Aiszx engagement '$slug' does not exist: python3 $PENTEST engagement add $slug --name \"HTB $mode\""
-      fi
-    fi
-  fi
-  [[ -n $WS && -d $WS ]] || WS=$HTB_FALLBACK_DIR
-}
-
-# ── panes (the script runs itself inside each tmux pane) ───────────────────────────────────
-write_rc() {
-  mkdir -p "$STATE_DIR"
-  local tmp; tmp=$(mktemp "$STATE_DIR/pane.bashrc.XXXXXX")
-  cat >"$tmp" <<EOF
-# generated by htb-start; LHOST follows the VPN address at every prompt
-[ -f ~/.bashrc ] && . ~/.bashrc
-__htb_lhost() {
-  local ip
-  ip=\$(ip -4 -o addr show 2>/dev/null | awk -v p=$(printf '%q' "$HTB_TUN_PREFIX") 'index(\$2, p) == 1 { split(\$4, a, "/"); print a[1]; exit }')
-  if [ -n "\$ip" ]; then export LHOST=\$ip; else unset LHOST; fi
-}
-PROMPT_COMMAND="__htb_lhost\${PROMPT_COMMAND:+; \$PROMPT_COMMAND}"
-__htb_lhost
-EOF
-  mv "$tmp" "$RCFILE"
-}
-
-pane_shell() { trap - EXIT; write_rc; exec bash --rcfile "$RCFILE" -i; }
-
-vpn_pane() {  # spec
-  trap pane_shell EXIT
-  printf '\e]2;vpn\a'
-  if command -v nm-online >/dev/null; then nm-online -s -q -t 30 || true; fi
-  local base sig cur line prev="" active
-  base=$(resolve_profile "$1")
+# ── commands ───────────────────────────────────────────────────────────────────────────────
+cmd_connect() {  # spec
+  local base ip i
+  need nmcli "sudo apt install network-manager"
+  sync_profiles || warn "sync failed; continuing with the profiles NetworkManager already has"
+  base=$(resolve_profile "${1:-@last}")
   connect "$base"
-  info "watching $HTB_VPN_DIR and the VPN state. Ctrl+C: stop and get a shell; 'htb-start down' disconnects."
+  for ((i = 0; i < 20; i++)); do ip=$(tun_ip); [[ -z $ip ]] || break; sleep 1; done
+  if [[ -n ${ip:-} ]]; then
+    info "VPN up: LHOST=$ip ($(mode_of "$base"):${base})"
+  else
+    warn "connected, but no ${HTB_TUN_PREFIX}* address yet; check with: htb-start status"
+  fi
+}
+
+watch_loop() {  # quiet: 1 = only log changes (autostart)
+  local sig cur line prev="" active
+  need nmcli "sudo apt install network-manager"
+  need flock
+  mkdir -p "$STATE_DIR"
+  exec 9>"$STATE_DIR/watch.lock"
+  flock -n 9 || { info "another htb-start watch is already running"; return 0; }
+  [[ ${1:-0} == 1 ]] || info "watching $HTB_VPN_DIR and the VPN state (Ctrl+C stops; the VPN stays up)"
   sig=$(dir_sig)
   while true; do
     cur=$(dir_sig)
     if [[ $cur != "$sig" ]]; then sync_profiles || warn "sync failed"; sig=$cur; fi
     active=$(active_htb | paste -sd, -)
     line="VPN: ${active:-down}   LHOST: $(tun_ip)"
-    if [[ $line != "$prev" ]]; then printf '[%(%H:%M:%S)T] %s\n' -1 "$line"; prev=$line; fi
+    if [[ $line != "$prev" ]]; then printf '[%(%H:%M:%S)T] %s\n' -1 "$line" >&2; prev=$line; fi
     sleep "$HTB_WATCH_INTERVAL"
   done
 }
 
-work_pane() {  # role workdir note
-  local role=$1 dir=$2 note=${3:-} var ip="" i
-  trap pane_shell EXIT
-  cd "$dir" 2>/dev/null || cd "$HOME"
-  printf '\e]2;%s\a' "$role"
-  [[ -z $note ]] || warn "$note"
-  if [[ $HTB_TUN_WAIT -gt 0 ]]; then
-    printf 'Waiting for the VPN (Ctrl+C to skip)'
-    for ((i = 0; i < HTB_TUN_WAIT; i++)); do
-      ip=$(tun_ip); [[ -n $ip ]] && break
-      printf '.'; sleep 1
-    done
-    echo
-    if [[ -n $ip ]]; then info "VPN up: LHOST=$ip   workdir=$PWD"; else warn "no VPN address after ${HTB_TUN_WAIT}s"; fi
-  fi
-  var="HTB_PANE_${role^^}_CMD"
-  if [[ -n ${!var} ]]; then bash -c "${!var}" || true; fi
-}
-
-# ── launcher ───────────────────────────────────────────────────────────────────────────────
-session_exists() { tmux has-session -t "=$HTB_TMUX_SESSION" 2>/dev/null; }
-
-open_terminal() {
-  local -a term=()
-  if [[ -n $(tmux list-clients -t "=$HTB_TMUX_SESSION" 2>/dev/null) ]]; then
-    info "the workspace is already open"; return 0
-  fi
-  if [[ -n ${TMUX:-} ]]; then tmux switch-client -t "=$HTB_TMUX_SESSION"; return 0; fi
-  if [[ -z ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then exec tmux attach-session -t "=$HTB_TMUX_SESSION"; fi
-  read -ra term <<<"$HTB_TERMINAL"
-  need "${term[0]}" "set HTB_TERMINAL in $CONF"
-  ( setsid "${term[@]}" tmux attach-session -t "=$HTB_TMUX_SESSION" >/dev/null 2>&1 & )
-}
-
-create_session() {  # spec workdir note
-  local spec=$1 ws=$2 note=$3 tl tr S=$HTB_TMUX_SESSION
-  local -a env=()
-  [[ -z ${HTB_START_CONFIG:-} ]] || env=(-e "HTB_START_CONFIG=$HTB_START_CONFIG")
-  tl=$(tmux new-session -d -s "$S" "${env[@]}" -c "$ws" -P -F '#{pane_id}' "$SELF" __vpn "$spec")
-  tr=$(tmux split-window -h -t "$tl" "${env[@]}" -c "$ws" -P -F '#{pane_id}' "$SELF" __work tr "$ws" "$note")
-  tmux split-window -v -t "$tl" "${env[@]}" -c "$ws" "$SELF" __work bl "$ws" "$note"
-  tmux split-window -v -t "$tr" "${env[@]}" -c "$ws" "$SELF" __work br "$ws" "$note"
-  tmux set-option -t "=$S" @htb_vpn_pane "$tl"
-  [[ $HTB_TMUX_MOUSE != on ]] || tmux set-option -t "=$S" mouse on
-  tmux set-option -w -t "$tl" pane-border-status top
-  tmux select-pane -t "$tl"
-}
-
-launch() {  # mode-or-file target auto
-  local mode=$1 target=$2 auto=$3 spec ws_mode pane
-  need tmux "sudo apt install tmux"
-  need nmcli "sudo apt install network-manager"
-  if [[ $auto == 1 ]] && session_exists && [[ -n $(tmux list-clients -t "=$HTB_TMUX_SESSION" 2>/dev/null) ]]; then
-    return 0
-  fi
-  sync_profiles || warn "sync failed; continuing with the profiles NetworkManager already has"
-  spec=${mode:-@last}
-  case $spec in
-    @last) ws_mode=$(mode_of "$(state_get last_profile)") ;;
-    *.ovpn) ws_mode=$(mode_of "${spec##*/}") ;;
-    *) [[ -n ${HTB_PATTERNS[$spec]+x} ]] || die "unknown mode '$spec' (modes: $(modes | paste -sd' '))"
-       ws_mode=$spec ;;
-  esac
-  workspace_for "$ws_mode" "$target"
-  if session_exists; then
-    if [[ -n $mode ]]; then
-      pane=$(tmux show-options -v -t "=$HTB_TMUX_SESSION" @htb_vpn_pane 2>/dev/null || true)
-      if [[ -n $pane ]] && tmux display-message -p -t "$pane" '' >/dev/null 2>&1; then
-        tmux respawn-pane -k -t "$pane" "$SELF" __vpn "$spec"
-      else
-        pane=$(tmux new-window -t "=$HTB_TMUX_SESSION" -n vpn -P -F '#{pane_id}' "$SELF" __vpn "$spec")
-        tmux set-option -t "=$HTB_TMUX_SESSION" @htb_vpn_pane "$pane"
-      fi
-      info "switching the VPN to $spec"
-    fi
-    [[ -z $target ]] || info "workspace for $target: $WS${WS_NOTE:+ ($WS_NOTE)}"
+cmd_auto() {
+  mkdir -p "$STATE_DIR"
+  exec >>"$STATE_DIR/auto.log" 2>&1
+  printf '\n== login %(%F %T)T ==\n' -1
+  if command -v nm-online >/dev/null; then nm-online -s -q -t 30 || true; fi
+  sync_profiles || warn "sync failed"
+  local base; base=$(state_get last_profile)
+  if [[ -n $base && -f $HTB_VPN_DIR/$base ]]; then
+    connect "$base" </dev/null || warn "could not connect $base"
   else
-    create_session "$spec" "$WS" "$WS_NOTE"
+    info "no last profile yet; run htb-start <mode> once"
   fi
-  open_terminal
+  watch_loop 1
+}
+
+cmd_lhost() {
+  local ip; ip=$(tun_ip)
+  [[ -n $ip ]] || exit 1
+  echo "$ip"
 }
 
 cmd_down() {
@@ -420,20 +329,51 @@ cmd_status() {
   echo
   echo "LHOST      : $(tun_ip)"
   echo "Last used  : $(state_get last_profile)"
-  if command -v tmux >/dev/null && session_exists; then echo "Workspace  : tmux session '$HTB_TMUX_SESSION' is running"; fi
+}
+
+rc_block() {  # the ~/.bashrc block; LHOST follows the VPN address at every prompt
+  cat <<EOF
+$RC_BEGIN
+__htb_lhost() {
+  local ip
+  ip=\$(ip -4 -o addr show 2>/dev/null | awk -v p=$(printf '%q' "$HTB_TUN_PREFIX") 'index(\$2, p) == 1 { split(\$4, a, "/"); print a[1]; exit }')
+  if [ -n "\$ip" ]; then export LHOST=\$ip; else unset LHOST; fi
+}
+case ";\${PROMPT_COMMAND:-};" in *";__htb_lhost;"*) ;; *) PROMPT_COMMAND="__htb_lhost\${PROMPT_COMMAND:+;\$PROMPT_COMMAND}" ;; esac
+__htb_lhost
+$RC_END
+EOF
+}
+
+rc_remove() {  # drop our block from ~/.bashrc (prints nothing if absent)
+  [[ -f $BASHRC ]] && grep -Fxq -- "$RC_BEGIN" "$BASHRC" || return 0
+  local tmp; tmp=$(mktemp "$BASHRC.htb-start.XXXXXX")
+  # also drops the blank line setup puts before the block, so repeated setups don't pile them up
+  awk -v b="$RC_BEGIN" -v e="$RC_END" '
+    $0 == b { skip = 1; blank = 0; next }
+    $0 == e { skip = 0; next }
+    skip    { next }
+    $0 == "" { if (blank) print ""; blank = 1; next }
+    { if (blank) print ""; blank = 0; print }
+    END { if (blank) print "" }' "$BASHRC" >"$tmp"
+  cat "$tmp" >"$BASHRC"; rm -f "$tmp"
 }
 
 cmd_setup() {
-  local autostart=1 a missing=()
+  local autostart=1 bashrc=1 a missing=()
   for a in "$@"; do
-    case $a in --no-autostart) autostart=0 ;; *) die "unknown option $a" ;; esac
+    case $a in
+      --no-autostart) autostart=0 ;;
+      --no-bashrc) bashrc=0 ;;
+      *) die "unknown option $a" ;;
+    esac
   done
   [[ $EUID -ne 0 ]] || die "run setup as your normal user, not root"
-  for a in nmcli tmux flock python3 "${HTB_TERMINAL%% *}"; do command -v "$a" >/dev/null || missing+=("$a"); done
+  for a in nmcli flock; do command -v "$a" >/dev/null || missing+=("$a"); done
   [[ -e /usr/lib/NetworkManager/VPN/nm-openvpn-service.name ]] || missing+=("network-manager-openvpn")
   if [[ ${#missing[@]} -gt 0 ]]; then
     warn "missing: ${missing[*]}"
-    warn "on Parrot: sudo apt install network-manager-openvpn-gnome tmux"
+    warn "on Parrot: sudo apt install network-manager-openvpn-gnome"
   fi
   mkdir -p "$(dirname "$BIN_LINK")"
   ln -sfn "$SELF" "$BIN_LINK"; info "linked $BIN_LINK -> $SELF"
@@ -450,14 +390,21 @@ cmd_setup() {
 [Desktop Entry]
 Type=Application
 Name=htb-start
-Comment=Connect the HackTheBox VPN and open the Aiszx tmux workspace
+Comment=Connect the last HackTheBox VPN and keep its profiles in sync with the VPN folder
 Exec="$BIN_LINK" --auto
 Terminal=false
 X-GNOME-Autostart-enabled=true
 EOF
-    info "login autostart: $AUTOSTART"
+    info "login autostart: $AUTOSTART (log: $STATE_DIR/auto.log)"
+  else
+    rm -f "$AUTOSTART"
   fi
-  case ":$PATH:" in *":$(dirname "$BIN_LINK"):"*) ;; *) warn "$(dirname "$BIN_LINK") is not in your PATH" ;; esac
+  if [[ $bashrc == 1 ]]; then
+    rc_remove
+    { echo; rc_block; } >>"$BASHRC"
+    info "added \$LHOST to $BASHRC (open a new terminal, or: source ~/.bashrc)"
+  fi
+  case ":$PATH:" in *":$(dirname "$BIN_LINK"):"*) ;; *) warn "$(dirname "$BIN_LINK") is not in your PATH (log out and back in)" ;; esac
   if command -v nmcli >/dev/null && command -v flock >/dev/null; then sync_profiles || true; fi
   info "done. Put your .ovpn files in $HTB_VPN_DIR, then run: htb-start <$(modes | paste -sd'|')>"
 }
@@ -466,6 +413,7 @@ cmd_uninstall() {
   local h base id
   if [[ -L $BIN_LINK && $(readlink -f "$BIN_LINK") == "$SELF" ]]; then rm -f "$BIN_LINK"; info "removed $BIN_LINK"; fi
   if [[ -f $AUTOSTART ]]; then rm -f "$AUTOSTART"; info "removed $AUTOSTART"; fi
+  if [[ -f $BASHRC ]] && grep -Fxq -- "$RC_BEGIN" "$BASHRC"; then rc_remove; info "removed the \$LHOST block from $BASHRC"; fi
   if command -v nmcli >/dev/null && [[ -f $STATE_DIR/profiles ]]; then
     while IFS=$'\t' read -r h base; do
       id=$(conn_id "$base")
@@ -479,19 +427,24 @@ cmd_uninstall() {
 main() {
   local cmd=${1:-}
   case $cmd in
-    -h|--help|help) usage ;;
-    __vpn)   vpn_pane "${2:-@last}" ;;
-    __work)  work_pane "$2" "$3" "${4:-}" ;;
-    __match) shift; matches "$1" ;;
-    __mode)  shift; mode_of "$1" ;;
-    setup)   shift; cmd_setup "$@" ;;
-    sync)    sync_profiles ;;
-    status)  cmd_status ;;
-    down)    cmd_down ;;
+    -h|--help|help) usage; return 0 ;;
+    __match) shift; matches "$1"; return ;;
+    __mode)  shift; mode_of "$1"; return ;;
+    __resolve) shift; resolve_profile "$1"; return ;;
+    __rc)    rc_block; return 0 ;;
+    lhost)   cmd_lhost; return ;;
+    status)  cmd_status; return ;;
+  esac
+  [[ $EUID -ne 0 ]] || die "do not run htb-start as root"
+  case $cmd in
+    setup)     shift; cmd_setup "$@" ;;
+    sync)      sync_profiles ;;
+    watch)     watch_loop 0 ;;
+    down)      cmd_down ;;
     uninstall) cmd_uninstall ;;
-    --auto)  [[ $EUID -ne 0 ]] || die "do not run htb-start as root"; launch "" "" 1 ;;
-    -*)      die "unknown option $cmd (see htb-start --help)" ;;
-    *)       [[ $EUID -ne 0 ]] || die "do not run htb-start as root"; launch "${1:-}" "${2:-}" 0 ;;
+    --auto)    cmd_auto ;;
+    -*)        die "unknown option $cmd (see htb-start --help)" ;;
+    *)         [[ $# -le 1 ]] || die "too many arguments (see htb-start --help)"; cmd_connect "${1:-@last}" ;;
   esac
 }
 

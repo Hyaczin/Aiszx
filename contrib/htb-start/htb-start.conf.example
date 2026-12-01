@@ -2,7 +2,7 @@
 #
 # `htb-start setup` copies this file to ~/.config/aiszx/htb-start.conf (mode 600) if you
 # don't have one yet. Edit that copy, not this file: your copy stays outside the repository,
-# so your folders, file names and pane commands are never committed or pushed.
+# so your folders and file names are never committed or pushed.
 #
 # The file is read by bash. Every value below is the built-in default, so you only need to
 # keep the lines you change. htb-start refuses to load it if others can write to it.
@@ -17,19 +17,6 @@ HTB_PATTERNS[exam]="*exam*.ovpn"
 HTB_PATTERNS[academy]="academy-regular*.ovpn"
 HTB_PATTERNS[labs]="machines_*.ovpn lab_*.ovpn starting_point*.ovpn"
 
-# Aiszx engagement used for each mode. The work panes open in its workspace (or in the
-# target's workspace when you pass a target). Create each engagement once, for example:
-#   python3 pentest.py engagement add htb-labs --name "HTB labs"
-HTB_ENGAGEMENTS[exam]="htb-exam"
-HTB_ENGAGEMENTS[academy]="htb-academy"
-HTB_ENGAGEMENTS[labs]="htb-labs"
-
-# Path to Aiszx's pentest.py. Empty: the Aiszx checkout this script lives in.
-HTB_AISZX=""
-
-# Folder for the work panes when no Aiszx workspace is available.
-HTB_FALLBACK_DIR="$HOME"
-
 # NetworkManager: name prefix of the profiles htb-start manages (it never touches others),
 # keep your normal traffic off the VPN, and reconnect automatically when the VPN drops.
 HTB_NM_PREFIX="htb-"
@@ -37,26 +24,8 @@ HTB_NEVER_DEFAULT=yes
 HTB_PERSISTENT=yes
 
 # VPN interface name prefix (NetworkManager's OpenVPN plugin creates tun0, tun1, ...).
+# $LHOST is the first IPv4 address on an interface with this prefix.
 HTB_TUN_PREFIX="tun"
 
-# tmux session name and mouse support (click to focus, drag borders, wheel to scroll).
-HTB_TMUX_SESSION="htb"
-HTB_TMUX_MOUSE=on
-
-# Terminal that opens the workspace, maximized; the tmux command is appended.
-# Other desktops, e.g.: "xfce4-terminal --maximize -x"  or  "gnome-terminal --maximize --"
-HTB_TERMINAL="mate-terminal --maximize -x"
-
-# Seconds the work panes wait for the VPN before giving up (0: don't wait).
-HTB_TUN_WAIT=120
-
-# Seconds between checks of the VPN folder and the VPN state in the top-left pane.
+# Seconds between checks of the VPN folder by `htb-start watch` and the login autostart.
 HTB_WATCH_INTERVAL=5
-
-# Optional command for each work pane, run once the VPN is up, inside the workspace.
-# The pane drops to a normal shell when the command ends. Examples:
-#   HTB_PANE_BR_CMD='python3 -m http.server 8000'
-#   HTB_PANE_TR_CMD='python3 /path/to/Aiszx/pentest.py doctor'
-HTB_PANE_TR_CMD=""
-HTB_PANE_BL_CMD=""
-HTB_PANE_BR_CMD=""
