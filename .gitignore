@@ -5,6 +5,10 @@ __pycache__/
 # Runtime data lives in ~/.local/share/aiszx by default; ignore it if redirected here.
 data/
 
+# HackTheBox VPN files contain private keys. htb-start's personal config lives in ~/.config/aiszx/.
+*.ovpn
+contrib/htb-start/htb-start.conf
+
 # --- added by engram ---
 .claude/settings.local.json
 .brain/local/

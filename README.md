@@ -582,6 +582,10 @@ docs/DEPLOYMENT.md    fresh-install checklist, upgrade, backup/restore, offline 
 | 9 | Hardening and deployment | **done** |
 | 10 | Coverage expansion: host-name hints and accepted vhosts, vhost discovery, AD without credentials, MSRPC, more services ([ARCHITECTURE §20–21](docs/ARCHITECTURE.md#21-milestone-10-implementation-notes)) | **done** |
 
+## Optional: HackTheBox session launcher
+
+[contrib/htb-start](contrib/htb-start/README.md) is an optional helper for Parrot desktops. It connects the HackTheBox VPN through NetworkManager (exam, academy or labs profile) and opens a 2×2 tmux workspace in the matching Aiszx engagement or target workspace, with `$LHOST` set. It can also run automatically at login. Your settings stay in `~/.config/aiszx/htb-start.conf`, outside the repository. Aiszx itself does not depend on it.
+
 ## Upgrading an existing installation
 
 Run `python3 pentest.py backup`, then `git pull`, `bash install.sh` (reuses `.venv`, installs any new requirements) and `python3 pentest.py init`. It applies new database migrations (Milestone 2 adds schema v2) after backing up the database. Until you do, other commands stop and tell you to run it.
