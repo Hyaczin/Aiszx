@@ -101,10 +101,13 @@ def test_main_help_ends_with_a_quick_start():
     from aiszx.cli.main import build_parser
 
     text = build_parser().format_help()
-    assert "quick start:" in text
+    assert "quick start (" in text
     # every command the quick start uses must exist, so it cannot drift from the CLI
     commands = set(build_parser()._subparsers._group_actions[0].choices)
     used = {"init", "engagement", "target", "full", "hints", "enumerate", "findings", "report", "doctor"}
     assert used <= commands
     for cmd in used:
-        assert f"pentest.py {cmd}" in text or f"htb-labs {cmd}" in text or f"`pentest.py {cmd}`" in text
+        assert f"pentest.py {cmd}" in text or f"htb-labs {cmd}" in text
+    # placeholders must look like placeholders, and the invocation must work without a PATH entry
+    assert "<ip>" in text and " IP " not in text
+    assert "\n  pentest.py" not in text

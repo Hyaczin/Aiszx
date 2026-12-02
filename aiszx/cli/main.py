@@ -52,17 +52,17 @@ def _common_options() -> argparse.ArgumentParser:
 
 
 QUICK_START = """\
-quick start:
-  pentest.py init                                  set up the data directory (once, and after upgrades)
-  pentest.py engagement add htb-labs --name "HTB labs"
-  pentest.py -e htb-labs target add IP --scope     register a target and put exactly that IP in scope
-  pentest.py -e htb-labs full IP                   recon + enumeration + assessment
-  pentest.py -e htb-labs hints list IP             host names seen; then: hints accept IP NAME
-  pentest.py -e htb-labs enumerate IP              enumerate again with accepted names
-  pentest.py -e htb-labs findings list IP          what was found
-  pentest.py -e htb-labs report IP                 Markdown, HTML and JSON report
+quick start (replace <ip> with the target's address, e.g. 10.10.11.195):
+  python3 pentest.py init                                  set up the data directory (once, and after upgrades)
+  python3 pentest.py engagement add htb-labs --name "HTB labs"
+  python3 pentest.py -e htb-labs target add <ip> --scope   register a target and put exactly that address in scope
+  python3 pentest.py -e htb-labs full <ip>                 recon + enumeration + assessment
+  python3 pentest.py -e htb-labs hints list <ip>           host names seen; then: hints accept <ip> <name>
+  python3 pentest.py -e htb-labs enumerate <ip>            enumerate again with accepted names
+  python3 pentest.py -e htb-labs findings list <ip>        what was found
+  python3 pentest.py -e htb-labs report <ip>               Markdown, HTML and JSON report
 
-Run `pentest.py COMMAND --help` for command details, `pentest.py doctor` to check the installation."""
+Run `python3 pentest.py COMMAND --help` for command details, `python3 pentest.py doctor` to check the installation."""
 
 
 def build_parser() -> argparse.ArgumentParser:
