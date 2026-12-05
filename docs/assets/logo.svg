@@ -1,9 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" role="img" aria-label="Aiszx logo">
-  <rect x="0" y="0" width="200" height="200" rx="36" fill="#2f5d50"/>
-  <g transform="translate(44 38)">
-    <rect x="0" y="0"  width="112" height="16" rx="8" fill="#f6f4ef"/>
-    <rect x="0" y="27" width="84"  height="16" rx="8" fill="#f6f4ef" opacity="0.72"/>
-    <rect x="0" y="54" width="56"  height="16" rx="8" fill="#f6f4ef" opacity="0.45"/>
+  <defs><clipPath id="tile"><rect width="200" height="200" rx="36"/></clipPath></defs>
+  <g clip-path="url(#tile)">
+    <rect width="200" height="200" fill="#efe9de"/>
+    <path d="M0 62 C40 50 70 72 110 62 S170 50 200 58 V200 H0 Z" fill="#d9b98a"/>
+    <path d="M0 96 C35 88 75 106 115 96 S175 86 200 92 V200 H0 Z" fill="#bf7f45"/>
+    <path d="M0 128 C45 120 80 136 120 128 S175 120 200 124 V200 H0 Z" fill="#8c4f33"/>
+    <path d="M0 158 C40 152 85 166 125 158 S178 152 200 155 V200 H0 Z" fill="#3f4a52"/>
+    <line x1="100" y1="28" x2="100" y2="136" stroke="#2b2f33" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 11"/>
+    <g transform="translate(100 162) scale(1.45)">
+      <polygon points="0,-20 13,-8 9,12 -9,12 -13,-8" fill="#6fc3b2"/>
+      <polygon points="0,-20 13,-8 0,-3" fill="#b4e6db"/>
+      <polygon points="0,-20 -13,-8 0,-3" fill="#8ad3c4"/>
+      <polygon points="0,-3 9,12 -9,12" fill="#4fa594"/>
+    </g>
   </g>
-  <text x="42" y="164" fill="#f6f4ef" font-family="Georgia, 'Times New Roman', serif" font-size="46" letter-spacing="-0.5">Aiszx</text>
 </svg>

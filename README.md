@@ -4,12 +4,12 @@
 
 # Aiszx
 
-**Reconnaissance and enumeration that never pulls the trigger.**
+**Survey, excavate, assay: reconnaissance and enumeration that never exploits.**
 
 A modular recon, enumeration and assessment framework for authorised penetration testing,<br>
 HTB Academy and lab work on Parrot Security OS. Every finding comes with the evidence behind it.
 
-[![release](https://img.shields.io/badge/release-v1.1.0-2f5d50)](https://github.com/Hyaczin/Aiszx/releases)
+[![release](https://img.shields.io/badge/release-v1.1.0-8c4f33)](https://github.com/Hyaczin/Aiszx/releases)
 [![license](https://img.shields.io/badge/license-MIT-f59e0b)](LICENSE)
 [![ci](https://github.com/Hyaczin/Aiszx/actions/workflows/ci.yml/badge.svg)](https://github.com/Hyaczin/Aiszx/actions/workflows/ci.yml)
 [![python](https://img.shields.io/badge/python-3.11%2B-3776ab?logo=python&logoColor=white)](docs/INSTALLATION.md#requirements)
