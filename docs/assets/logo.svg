@@ -2,16 +2,10 @@
   <defs><clipPath id="tile"><rect width="200" height="200" rx="36"/></clipPath></defs>
   <g clip-path="url(#tile)">
     <rect width="200" height="200" fill="#efe9de"/>
-    <path d="M0 62 C40 50 70 72 110 62 S170 50 200 58 V200 H0 Z" fill="#d9b98a"/>
-    <path d="M0 96 C35 88 75 106 115 96 S175 86 200 92 V200 H0 Z" fill="#bf7f45"/>
-    <path d="M0 128 C45 120 80 136 120 128 S175 120 200 124 V200 H0 Z" fill="#8c4f33"/>
-    <path d="M0 158 C40 152 85 166 125 158 S178 152 200 155 V200 H0 Z" fill="#3f4a52"/>
-    <line x1="100" y1="28" x2="100" y2="136" stroke="#2b2f33" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 11"/>
-    <g transform="translate(100 162) scale(1.45)">
-      <polygon points="0,-20 13,-8 9,12 -9,12 -13,-8" fill="#6fc3b2"/>
-      <polygon points="0,-20 13,-8 0,-3" fill="#b4e6db"/>
-      <polygon points="0,-20 -13,-8 0,-3" fill="#8ad3c4"/>
-      <polygon points="0,-3 9,12 -9,12" fill="#4fa594"/>
-    </g>
+    <path d="M0 118 L34 118 C48 118 52 112 58 104 L90.9 41.7 Q100 30 109.1 41.7 L142 104 C148 112 152 118 166 118 L200 118 V200 H0 Z" fill="#d9b98a"/>
+    <path d="M0 140 L34 140 C48 140 52 134 58 126 L90.9 77.7 Q100 66 109.1 77.7 L142 126 C148 134 152 140 166 140 L200 140 V200 H0 Z" fill="#bf7f45"/>
+    <path d="M0 160 L34 160 C48 160 52 154 58 146 L90.9 111.7 Q100 100 109.1 111.7 L142 146 C148 154 152 160 166 160 L200 160 V200 H0 Z" fill="#8c4f33"/>
+    <path d="M0 178 L34 178 C48 178 52 172 58 164 L90.9 143.7 Q100 132 109.1 143.7 L142 164 C148 172 152 178 166 178 L200 178 V200 H0 Z" fill="#3f4a52"/>
+    <rect x="54" y="120" width="92" height="7" rx="3.5" fill="#efe9de"/>
   </g>
 </svg>
