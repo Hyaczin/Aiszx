@@ -60,6 +60,20 @@ Engagement **{{ engagement.name }}** ({{ engagement.slug|code }}) · generated {
 - warning: {{ w }}
 {% endfor %}
 
+**Scope at execution time**
+
+{% for r in scope.at_execution %}
+{% if r.recorded %}
+- run {{ r.run_id|code }} ({{ r.recorded_at }}): {{ r.pinned_address|code }} was **{{ "in scope" if r.in_scope else "OUT OF SCOPE" }}**; {{ r.includes|length }} include / {{ r.excludes|length }} exclude rule(s){% if r.rules_changed %}, **different from the current rules**: included {% for x in r.includes %}{{ x.value|code }}{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}; excluded {% for x in r.excludes %}{{ x.value|code }}{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}{% else %}, same as the current rules{% endif %} (record: {{ r.record|code }})
+
+{% else %}
+- run {{ r.run_id|code }}: no scope record found
+
+{% endif %}
+{% else %}
+- no runs have contributed data yet
+{% endfor %}
+
 ## 3. Executive summary
 
 {% for line in summary.lines %}

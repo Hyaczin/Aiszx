@@ -14,7 +14,7 @@ from aiszx.orchestrator.orchestrator import Orchestrator
 from aiszx.orchestrator.planner import ToolResolution
 from aiszx.reporting import render as R
 from aiszx.reporting.builder import SECTIONS
-from aiszx.reporting.compare import Comparator
+from aiszx.reporting.compare import Comparator, summarise
 from aiszx.reporting.redact import MASK, Redactor
 from aiszx.reporting.service import Reporter, compare_and_store
 from aiszx.reporting.settings import load_report_settings
@@ -264,6 +264,65 @@ def test_compare_latest(app, monkeypatch):
     assert pinned["categories"]["ports"]["compared"] is False and "no port scan" in pinned["categories"]["ports"]["reason"]
     with pytest.raises(LookupError):
         compare_and_store(app, "default", TARGET, recon[0], "1999-01-01_000000")
+
+
+def test_compare_summary_counts_removals_and_changes():
+    web = {"compared": True, "endpoints_new": [], "endpoints_removed": ["http://10.129.73.247/"],
+           "endpoints_changed": [], "technologies_new": [], "technologies_removed": [], "technologies_changed": [],
+           "resources_new": [], "resources_removed": []}
+    s = summarise({"categories": {"web": web}})
+    assert s["no_changes"] is False and s["lines"] == ["1 web endpoint(s) no longer responding"]
+    for key in ("endpoints_changed", "technologies_removed", "resources_removed"):
+        s = summarise({"categories": {"web": {**web, "endpoints_removed": [], key: [{"x": 1}]}}})
+        assert s["no_changes"] is False and s["counts"][f"web.{key}"] == 1
+    ports = {"compared": True, "opened": [], "closed": [], "state_changed": [{"port": 53}]}
+    assert summarise({"categories": {"ports": ports}})["no_changes"] is False
+
+
+def test_compare_uses_completed_scan_with_no_results(app):
+    tid = app.targets().get(app.engagements().get("default"), TARGET).id
+    scan(app, "recon.tcp_ports", "recon.service_id")
+    second = scan(app, "recon.tcp_ports", "recon.service_id")
+    # the latest scan completed but found nothing open (simulated by dropping its rows)
+    eid = app.db.query_one("SELECT id FROM executions WHERE run_id = ?", (second.run_id,))["id"]
+    app.db.execute("DELETE FROM discovered_ports WHERE execution_id = ?", (eid,))
+    app.db.execute("DELETE FROM services WHERE execution_id = ?", (eid,))
+    result = Comparator(app.db, tid).compare()
+    ports, svc = result["categories"]["ports"], result["categories"]["services"]
+    assert ports["compared"] and ports["to"]["run_id"] == second.run_id and {p["port"] for p in ports["closed"]} >= {445}
+    assert svc["compared"] and svc["removed"]
+    assert result["summary"]["no_changes"] is False
+
+    # an incomplete unit in either run is called out (the earlier run still has rows, so it stays comparable)
+    first_eid = app.db.query_one("SELECT id FROM executions WHERE run_id = ?", (svc["from"]["run_id"],))["id"]
+    app.db.execute("UPDATE module_executions SET state = 'FAILED' WHERE module_id = 'recon.service_id'"
+                   " AND execution_id = ?", (first_eid,))
+    svc = Comparator(app.db, tid).compare()["categories"]["services"]
+    assert any("recon.service_id did not complete" in n for n in svc["notes"])
+
+    # a run whose producing module failed and stored nothing is not a snapshot of that category
+    app.db.execute("UPDATE module_executions SET state = 'FAILED' WHERE module_id = 'recon.service_id'"
+                   " AND execution_id = ?", (eid,))
+    assert Comparator(app.db, tid).compare()["categories"]["services"]["compared"] is False
+
+
+def test_report_scope_uses_rules_recorded_at_execution(app):
+    scan(app, "recon.tcp_ports")
+    before = Reporter(app).run("default", TARGET, ("json",)).model["scope"]
+    assert before["changed_since"] == [] and before["at_execution"][0]["in_scope"] is True
+    assert before["at_execution"][0]["rules_changed"] is False
+
+    app.scope().add(app.engagements().get("default"), TARGET, action="exclude")  # scope changes after the scan
+    res = Reporter(app).run("default", TARGET, ("json", "markdown", "html"))
+    scope = res.model["scope"]
+    assert scope["decision"]["in_scope"] is False  # current scope, labelled as such
+    run = scope["at_execution"][0]
+    assert run["in_scope"] is True and run["rules_changed"] is True and TARGET not in {r["value"] for r in run["excludes"]}
+    assert scope["changed_since"] == [run["run_id"]]
+    assert "current scope at report time" in scope["note"] and "has changed since" in scope["note"]
+    md = res.files["markdown"].read_text(encoding="utf-8")
+    assert "Scope at execution time" in md and "different from the current rules" in md
+    assert "different from the current rules" in res.files["html"].read_text(encoding="utf-8")
 
 
 # --- CLI -------------------------------------------------------------------------

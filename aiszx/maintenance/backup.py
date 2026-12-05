@@ -17,9 +17,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import tarfile
 import tempfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -110,18 +112,38 @@ def create_backup(app, out_dir: Path | None = None, *, include_logs: bool = Fals
 
 
 def verify_backup(path: Path) -> dict:
-    """Check the archive hash (if the .sha256 file exists), the manifest and the contained database."""
+    """Check the archive hash (if the .sha256 file exists), the manifest and the contained database.
+
+    Never raises for a damaged archive: every problem is listed in ``problems`` and ``ok`` is always set.
+    """
     path = Path(path).expanduser()
     if not path.is_file():
         raise AiszxError(f"{path} not found")
     report: dict = {"archive": str(path), "problems": []}
+    try:
+        _verify_into(path, report)
+    finally:
+        report["ok"] = not report["problems"]
+    return report
+
+
+def _verify_into(path: Path, report: dict) -> None:
     side = path.with_name(path.name + ".sha256")
     digest = _sha256(path)
     if side.is_file():
-        expected = side.read_text(encoding="utf-8").split()[0]
-        report["archive_hash"] = "ok" if expected == digest else "MISMATCH"
-        if expected != digest:
-            report["problems"].append("archive SHA-256 does not match the .sha256 file (corrupted or modified)")
+        try:
+            fields = side.read_text(encoding="utf-8").split()
+        except (OSError, UnicodeDecodeError) as exc:
+            fields = []
+            report["problems"].append(f".sha256 file unreadable: {exc}")
+        expected = fields[0].lower() if fields else ""
+        if not re.fullmatch(r"[0-9a-f]{64}", expected):
+            report["archive_hash"] = "MALFORMED"
+            report["problems"].append(".sha256 file does not contain a SHA-256 digest")
+        else:
+            report["archive_hash"] = "ok" if expected == digest else "MISMATCH"
+            if expected != digest:
+                report["problems"].append("archive SHA-256 does not match the .sha256 file (corrupted or modified)")
     else:
         report["archive_hash"] = "no .sha256 file"
     with tempfile.TemporaryDirectory(prefix="aiszx-verify-") as tmp:
@@ -138,22 +160,31 @@ def verify_backup(path: Path) -> dict:
                 if unsafe:
                     report["problems"].append(f"unsafe paths in archive: {unsafe[:3]}")
                 report["entries"] = len(names)
-        except (tarfile.TarError, OSError, EOFError) as exc:
+        except (tarfile.TarError, OSError, EOFError, zlib.error) as exc:
             report["problems"].append(f"archive unreadable: {exc}")
-            return report
+            return
         man_path, db_path = Path(tmp) / "manifest.json", Path(tmp) / "aiszx.db"
         if man_path.is_file():
-            manifest = json.loads(man_path.read_text(encoding="utf-8"))
-            report["manifest"] = manifest
-            if db_path.is_file() and _sha256(db_path) != manifest.get("database_sha256"):
-                report["problems"].append("database hash differs from the manifest")
-        if db_path.is_file():
-            con = sqlite3.connect(str(db_path))
             try:
-                report["database_integrity"] = con.execute("PRAGMA integrity_check").fetchone()[0]
-            finally:
-                con.close()
+                manifest = json.loads(man_path.read_text(encoding="utf-8"))
+            except (ValueError, UnicodeDecodeError) as exc:
+                manifest = None
+                report["problems"].append(f"manifest.json is not valid JSON: {exc}")
+            if manifest is not None and not isinstance(manifest, dict):
+                manifest = None
+                report["problems"].append("manifest.json is not a JSON object")
+            if manifest is not None:
+                report["manifest"] = manifest
+                if db_path.is_file() and _sha256(db_path) != manifest.get("database_sha256"):
+                    report["problems"].append("database hash differs from the manifest")
+        if db_path.is_file():
+            try:
+                con = sqlite3.connect(str(db_path))
+                try:
+                    report["database_integrity"] = con.execute("PRAGMA integrity_check").fetchone()[0]
+                finally:
+                    con.close()
+            except sqlite3.DatabaseError as exc:
+                report["database_integrity"] = f"unreadable ({exc})"
             if report["database_integrity"] != "ok":
                 report["problems"].append(f"database integrity: {report['database_integrity']}")
-    report["ok"] = not report["problems"]
-    return report

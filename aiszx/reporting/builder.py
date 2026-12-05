@@ -184,11 +184,46 @@ class ReportBuilder:
     def s_scope(self) -> dict[str, Any]:
         rules = [r.to_dict() for r in self.app.scope().rules(self.eng)]
         decision = self.app.targets().decide(self.target).to_dict()
+        at_execution = self._scope_at_execution(rules)
+        changed = [r["run_id"] for r in at_execution if r.get("rules_changed")]
+        note = ("The rules and decision below are the engagement's current scope at report time. Exclusions always "
+                "win over inclusions. Every command was checked against the rules in force when it ran (scope guard); "
+                "those are recorded per run under \"Scope at execution time\".")
+        if changed:
+            note += (" The scope has changed since run(s) " + ", ".join(changed)
+                     + ", so the current rules are not the ones those runs were checked against.")
         return {"includes": [r for r in rules if r["action"] == "include"],
                 "excludes": [r for r in rules if r["action"] == "exclude"],
-                "decision": decision,
-                "note": "Exclusions always win over inclusions. Every command was checked against these rules at the "
-                        "point of execution (scope guard)."}
+                "decision": decision, "at_execution": at_execution, "changed_since": changed, "note": note}
+
+    def _scope_at_execution(self, current_rules: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The scope record each run contributing data saved when it started (``scope/scope.json``)."""
+        def key(rules) -> set[tuple]:
+            return {(r.get("action"), r.get("type"), r.get("value")) for r in rules or [] if isinstance(r, dict)}
+
+        out: list[dict[str, Any]] = []
+        for run_id in self.k.runs_used:
+            run = self.runs.get(run_id)
+            if run is None:
+                continue
+            path = self.data_dir / run["workspace_path"] / "scope" / "scope.json"
+            try:
+                rec = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                out.append({"run_id": run_id, "recorded": False})
+                continue
+            if not isinstance(rec, dict):
+                out.append({"run_id": run_id, "recorded": False})
+                continue
+            dec = rec.get("decision") if isinstance(rec.get("decision"), dict) else {}
+            rules = rec.get("rules") if isinstance(rec.get("rules"), list) else []
+            out.append({"run_id": run_id, "recorded": True, "recorded_at": rec.get("recorded_at"),
+                        "pinned_address": rec.get("pinned_address"), "in_scope": dec.get("in_scope"),
+                        "includes": [r for r in rules if isinstance(r, dict) and r.get("action") == "include"],
+                        "excludes": [r for r in rules if isinstance(r, dict) and r.get("action") == "exclude"],
+                        "rules_changed": key(rules) != key(current_rules),
+                        "record": self._target_rel(run["workspace_path"], "scope/scope.json")})
+        return out
 
     # -- 4-7 -------------------------------------------------------------------
     def s_target(self) -> dict[str, Any]:

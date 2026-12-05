@@ -1,6 +1,6 @@
 # Aiszx — Architecture Review & Design
 
-**Status:** Approved 2026-11-25. Milestones 1–10 implemented (version 1.1.0). Implementation notes are in §13 to §19 and §21; the Milestone 10 plan is §20.
+**Status:** Approved 2026-11-25. Milestones 1–10 implemented (version 1.1.1). Implementation notes are in §13 to §19 and §21; the Milestone 10 plan is §20.
 **Date:** 2026-11-25
 **Scope of this document:** Section 21 of the project specification — architecture review, improvements, final layout, schema, module interface, orchestration, recovery, tool detection, challenges and phased plan.
 
