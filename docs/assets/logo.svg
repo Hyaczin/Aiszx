@@ -1,23 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" role="img" aria-label="Aiszx logo">
-  <defs>
-    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#22d3ee"/>
-      <stop offset="1" stop-color="#8b5cf6"/>
-    </linearGradient>
-    <radialGradient id="sweep" cx="0" cy="1" r="1">
-      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <rect x="2" y="2" width="196" height="196" rx="28" fill="#0d1117" stroke="#30363d" stroke-width="2"/>
-  <g transform="translate(100 84)">
-    <path d="M0 0 L0 -54 A54 54 0 0 1 46.77 -27 Z" fill="url(#sweep)"/>
-    <circle r="54" fill="none" stroke="url(#ring)" stroke-width="5"/>
-    <circle r="34" fill="none" stroke="url(#ring)" stroke-width="2.5" opacity="0.7"/>
-    <circle r="14" fill="none" stroke="url(#ring)" stroke-width="2" opacity="0.5"/>
-    <path d="M0 -66 V-44 M0 44 V66 M-66 0 H-44 M44 0 H66" stroke="#e6edf3" stroke-width="3" stroke-linecap="round"/>
-    <circle cx="24" cy="-22" r="5" fill="#f472b6"/>
-    <circle cx="24" cy="-22" r="10" fill="none" stroke="#f472b6" stroke-width="1.5" opacity="0.6"/>
+  <rect x="0" y="0" width="200" height="200" rx="36" fill="#2f5d50"/>
+  <g transform="translate(44 38)">
+    <rect x="0" y="0"  width="112" height="16" rx="8" fill="#f6f4ef"/>
+    <rect x="0" y="27" width="84"  height="16" rx="8" fill="#f6f4ef" opacity="0.72"/>
+    <rect x="0" y="54" width="56"  height="16" rx="8" fill="#f6f4ef" opacity="0.45"/>
   </g>
-  <text x="100" y="178" text-anchor="middle" fill="#e6edf3" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="7">AISZX</text>
+  <text x="42" y="164" fill="#f6f4ef" font-family="Georgia, 'Times New Roman', serif" font-size="46" letter-spacing="-0.5">Aiszx</text>
 </svg>
