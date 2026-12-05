@@ -232,3 +232,55 @@ def test_backup_create_and_verify(app, tmp_path):
 
     with pytest.raises(WorkspaceError, match="outside the data directory"):
         create_backup(app, tmp_path / "data" / "backups")
+
+
+def _tar(path: Path, members: dict[str, bytes]) -> Path:
+    import io
+    with tarfile.open(path, "w:gz") as tar:
+        for name, data in members.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return path
+
+
+def test_backup_verify_reports_damage_without_raising(tmp_path):
+    # not a gzip file at all
+    junk = tmp_path / "junk.tar.gz"
+    junk.write_bytes(b"not a gzip archive")
+    r = verify_backup(junk)
+    assert r["ok"] is False and any("archive unreadable" in p for p in r["problems"])
+
+    # truncated gzip stream
+    good = _tar(tmp_path / "good.tar.gz", {"manifest.json": b"{}", "aiszx.db": b""})
+    cut = tmp_path / "cut.tar.gz"
+    cut.write_bytes(good.read_bytes()[:20])
+    assert verify_backup(cut)["ok"] is False
+
+    # empty and malformed .sha256 side files
+    for content in ("", "zzzz  good.tar.gz\n"):
+        (tmp_path / "good.tar.gz.sha256").write_text(content, encoding="utf-8")
+        r = verify_backup(good)
+        assert r["ok"] is False and r["archive_hash"] == "MALFORMED"
+    (tmp_path / "good.tar.gz.sha256").unlink()
+
+    # malformed manifest, a manifest that isn't an object, and a database that isn't SQLite
+    for manifest in (b"{not json", b"[1, 2]"):
+        r = verify_backup(_tar(tmp_path / "m.tar.gz", {"manifest.json": manifest, "aiszx.db": b"x" * 200}))
+        assert r["ok"] is False and any("manifest.json" in p for p in r["problems"])
+        assert any("database integrity" in p for p in r["problems"])
+
+    # missing members
+    r = verify_backup(_tar(tmp_path / "empty.tar.gz", {"other.txt": b"hi"}))
+    assert r["ok"] is False and "manifest.json missing from archive" in r["problems"]
+
+
+def test_backup_verify_cli_damaged_archive(cli, tmp_path, capsys):
+    junk = tmp_path / "junk.tar.gz"
+    junk.write_bytes(b"not a gzip archive")
+    assert cli("init") == 0
+    capsys.readouterr()
+    assert cli("backup", "--verify", str(junk)) == 1
+    assert "PROBLEMS" in capsys.readouterr().out
+    assert cli("backup", "--verify", str(junk), "--json") == 1
+    assert json.loads(capsys.readouterr().out)["ok"] is False

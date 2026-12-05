@@ -14,6 +14,10 @@ category, each between the two runs that hold that kind of data:
 * **findings**   between two assessments: new, no longer reproduced, and severity/confidence/
                  classification changes. Nothing is deleted when a finding stops reproducing.
 
+A run counts as holding a category when the module that produces it completed in that run, even with
+no results (a finished scan that found nothing is a valid snapshot), or when it stored rows of that kind.
+A note is added when a producing module did not complete for every unit in either run.
+
 ``--latest`` picks the two most recent runs per category; ``--from/--to`` pins the runs, and a
 category is "not comparable" when either pinned run has no data of that kind.
 """
@@ -29,6 +33,12 @@ from aiszx.db.connection import Database
 PORT_MODULES = {"tcp": "recon.tcp_ports", "udp": "recon.udp"}
 TECH_MODULES = ("http.whatweb",)
 RESOURCE_MODULE = "http.content_discovery"
+# modules whose completion makes a run a snapshot of the category, even when they stored no rows
+CATEGORY_MODULES = {
+    "ports": tuple(PORT_MODULES.values()),
+    "services": ("recon.service_id", "recon.udp"),
+    "web": ("http.probe",),
+}
 SERVICE_FIELDS = ("name", "product", "version", "extrainfo", "tunnel")
 ENDPOINT_FIELDS = ("status_code", "title", "server", "location")
 OPEN_STATES = ("open", "open|filtered")
@@ -52,11 +62,14 @@ class Comparator:
         self.target_id = target_id
 
     # -- run selection -------------------------------------------------------
-    def _runs_with(self, table: str, extra: str = "") -> list[RunRef]:
+    def _runs_with(self, table: str, modules: tuple[str, ...] = ()) -> list[RunRef]:
+        marks = ", ".join("?" * len(modules)) or "NULL"
         rows = self.db.query(
             f"SELECT e.id, e.run_id, e.command, e.profile, e.started_at FROM executions e WHERE e.target_id = ? "
-            f"AND EXISTS (SELECT 1 FROM {table} t WHERE t.execution_id = e.id) {extra} "
-            "ORDER BY e.started_at DESC, e.run_id DESC", (self.target_id,))
+            f"AND (EXISTS (SELECT 1 FROM {table} t WHERE t.execution_id = e.id) "
+            f"OR EXISTS (SELECT 1 FROM module_executions u WHERE u.execution_id = e.id AND u.state = 'COMPLETED'"
+            f" AND u.module_id IN ({marks}))) "
+            "ORDER BY e.started_at DESC, e.run_id DESC", (self.target_id, *modules))
         return [RunRef(r["id"], r["run_id"], r["command"], r["profile"], r["started_at"]) for r in rows]
 
     def _assessments(self) -> list[RunRef]:
@@ -87,6 +100,20 @@ class Comparator:
             "SELECT DISTINCT module_id FROM module_executions WHERE execution_id = ? AND state = 'COMPLETED'",
             (execution_id,))}
 
+    def _coverage_notes(self, a: RunRef, b: RunRef, modules: tuple[str, ...]) -> list[str]:
+        """Name the runs in which a producing module ran but did not complete every unit."""
+        marks = ", ".join("?" * len(modules))
+        notes = []
+        for ref in (a, b):
+            rows = self.db.query(
+                f"SELECT module_id, COUNT(*) AS n FROM module_executions WHERE execution_id = ? AND module_id IN"
+                f" ({marks}) AND state NOT IN ('COMPLETED', 'SKIPPED') GROUP BY module_id ORDER BY module_id",
+                (ref.id, *modules))
+            for r in rows:
+                notes.append(f"{r['module_id']} did not complete {r['n']} unit(s) in run {ref.run_id}; "
+                             "differences may reflect incomplete coverage rather than real changes")
+        return notes
+
     # -- categories ----------------------------------------------------------
     def _ports(self, eid: str) -> dict[tuple[str, int], str]:
         out: dict[tuple[str, int], str] = {}
@@ -113,6 +140,7 @@ class Comparator:
         if a.profile != b.profile:
             notes.append(f"the runs used different profiles ({a.profile} → {b.profile}); differences in port coverage "
                          "can look like ports opening or closing")
+        notes += self._coverage_notes(a, b, CATEGORY_MODULES["ports"])
         return {"opened": opened, "closed": closed, "state_changed": changed, "protocols": compared, "notes": notes}
 
     def _services(self, eid: str) -> dict[str, dict[str, Any]]:
@@ -133,7 +161,7 @@ class Comparator:
                                 "version_changed": "version" in diffs or "product" in diffs})
         return {"new": [{"service": k, **sb[k]} for k in sorted(sb.keys() - sa.keys(), key=_svc_sort)],
                 "removed": [{"service": k, **sa[k]} for k in sorted(sa.keys() - sb.keys(), key=_svc_sort)],
-                "changed": changed}
+                "changed": changed, "notes": self._coverage_notes(a, b, CATEGORY_MODULES["services"])}
 
     def compare_web(self, a: RunRef, b: RunRef) -> dict[str, Any]:
         q = self.db.query
@@ -146,7 +174,7 @@ class Comparator:
                 {"url": u, "changes": {f: {"before": ea[u][f], "after": eb[u][f]} for f in ENDPOINT_FIELDS
                                        if ea[u][f] != eb[u][f]}}
                 for u in sorted(ea.keys() & eb.keys()) if any(ea[u][f] != eb[u][f] for f in ENDPOINT_FIELDS)],
-            "notes": [],
+            "notes": self._coverage_notes(a, b, CATEGORY_MODULES["web"]),
         }
         ma, mb = self._completed_modules(a.id), self._completed_modules(b.id)
         if any(m in ma for m in TECH_MODULES) and any(m in mb for m in TECH_MODULES):
@@ -203,9 +231,11 @@ class Comparator:
             if a.started_at > b.started_at:
                 a, b = b, a
         plan = [
-            ("ports", self._runs_with("discovered_ports"), "port scan results", self.compare_ports),
-            ("services", self._runs_with("services"), "service identification", self.compare_services),
-            ("web", self._runs_with("web_endpoints"), "web enumeration", self.compare_web),
+            ("ports", self._runs_with("discovered_ports", CATEGORY_MODULES["ports"]), "port scan results",
+             self.compare_ports),
+            ("services", self._runs_with("services", CATEGORY_MODULES["services"]), "service identification",
+             self.compare_services),
+            ("web", self._runs_with("web_endpoints", CATEGORY_MODULES["web"]), "web enumeration", self.compare_web),
             ("findings", self._assessments(), "assessment", self.compare_findings),
         ]
         out: dict[str, Any] = {"mode": "explicit" if a else "latest", "categories": {}}
@@ -233,10 +263,15 @@ def _tech(rows) -> dict[tuple[str, str], str | None]:
 
 SUMMARY_KEYS = [
     ("ports", "opened", "newly open port(s)"), ("ports", "closed", "port(s) no longer open"),
+    ("ports", "state_changed", "port(s) with a changed state"),
     ("services", "new", "new service(s)"), ("services", "removed", "removed service(s)"),
     ("services", "changed", "changed service(s)"), ("web", "endpoints_new", "new web endpoint(s)"),
+    ("web", "endpoints_removed", "web endpoint(s) no longer responding"),
+    ("web", "endpoints_changed", "changed web endpoint(s)"),
     ("web", "technologies_changed", "changed web technolog(y/ies)"), ("web", "technologies_new", "new web technolog(y/ies)"),
-    ("web", "resources_new", "newly discovered resource(s)"), ("findings", "new", "new finding(s)"),
+    ("web", "technologies_removed", "web technolog(y/ies) no longer detected"),
+    ("web", "resources_new", "newly discovered resource(s)"), ("web", "resources_removed", "resource(s) no longer found"),
+    ("findings", "new", "new finding(s)"),
     ("findings", "not_reproduced", "finding(s) no longer reproduced"),
     ("findings", "changed", "finding(s) with changed severity/confidence/classification"),
 ]

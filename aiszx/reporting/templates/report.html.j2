@@ -84,6 +84,8 @@ Unverified hypotheses are labelled and shown with dashed borders; they are not c
 </table></div>
 <p><b>Target decision:</b> <code>{{ meta.target }}</code> is <b>{{ "in scope" if scope.decision.in_scope else "OUT OF SCOPE" }}</b>.</p>
 <ul>{% for r in scope.decision.reasons %}<li>{{ r }}</li>{% endfor %}{% for w in scope.decision.warnings %}<li>warning: {{ w }}</li>{% endfor %}</ul>
+<h3>Scope at execution time</h3>
+<ul>{% for r in scope.at_execution %}{% if r.recorded %}<li>run <code>{{ r.run_id }}</code> ({{ r.recorded_at }}): <code>{{ r.pinned_address }}</code> was <b>{{ "in scope" if r.in_scope else "OUT OF SCOPE" }}</b>; {{ r.includes|length }} include / {{ r.excludes|length }} exclude rule(s){% if r.rules_changed %}, <b>different from the current rules</b>: included {% for x in r.includes %}<code>{{ x.value }}</code>{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}; excluded {% for x in r.excludes %}<code>{{ x.value }}</code>{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}{% else %}, same as the current rules{% endif %} (record: <code>{{ r.record }}</code>)</li>{% else %}<li>run <code>{{ r.run_id }}</code>: no scope record found</li>{% endif %}{% else %}<li>no runs have contributed data yet</li>{% endfor %}</ul>
 </section>
 
 <section id="summary"><h2>3. Executive summary</h2>
