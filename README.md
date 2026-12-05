@@ -1,6 +1,38 @@
+<div align="center">
+
+<img src="docs/assets/logo.svg" alt="Aiszx" width="140">
+
 # Aiszx
 
-A modular reconnaissance, enumeration and assessment framework for **authorised** penetration testing, HTB Academy and lab work on Parrot Security OS.
+**Reconnaissance and enumeration that never pulls the trigger.**
+
+A modular recon, enumeration and assessment framework for authorised penetration testing,<br>
+HTB Academy and lab work on Parrot Security OS. Every finding comes with the evidence behind it.
+
+[![release](https://img.shields.io/badge/release-v1.1.0-8b5cf6)](https://github.com/Hyaczin/Aiszx/releases)
+[![ci](https://github.com/Hyaczin/Aiszx/actions/workflows/ci.yml/badge.svg)](https://github.com/Hyaczin/Aiszx/actions/workflows/ci.yml)
+[![python](https://img.shields.io/badge/python-3.11%2B-3776ab?logo=python&logoColor=white)](#requirements)
+[![platform](https://img.shields.io/badge/platform-Parrot%20OS-05a5c4?logo=linux&logoColor=white)](#requirements)
+
+[Quick start](#quick-start) · [Installation](#installation) · [Usage](#usage) · [Configuration](#configuration) · [Reports](#reports) · [Architecture](docs/ARCHITECTURE.md) · [Deployment](docs/DEPLOYMENT.md) · [Roadmap](#roadmap)
+
+</div>
+
+---
+
+## Quick start
+
+```bash
+git clone https://github.com/Hyaczin/Aiszx.git && cd Aiszx
+bash install.sh                                           # project .venv + health check
+python3 pentest.py init
+python3 pentest.py engagement add htb-labs --name "HTB labs"
+python3 pentest.py -e htb-labs target add <ip> --scope    # put exactly that address in scope
+python3 pentest.py -e htb-labs full <ip>                  # recon + enumeration + assessment
+python3 pentest.py -e htb-labs report <ip>                # Markdown, HTML and JSON report
+```
+
+## What it is
 
 Aiszx assists a human tester. It automates the repetitive parts: target and scope bookkeeping, workspaces, reconnaissance, service enumeration, evidence handling and reporting. It never runs exploitation, credential attacks or destructive actions on its own.
 
