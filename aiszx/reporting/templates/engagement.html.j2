@@ -1,0 +1,87 @@
+{% macro more(items) %}{% if items|length > max_rows %}<p class="muted">{{ items|length - max_rows }} more row(s) not shown; see engagement.json.</p>{% endif %}{% endmacro %}
+{% macro sevbadge(s) %}<span class="sev sev-{{ s }}">{{ s|sev }}</span>{% endmacro %}
+{% macro clsbadge(c) %}<span class="cls cls-{{ c }}">{{ c|cls }}</span>{% endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file:; style-src 'unsafe-inline'">
+<title>Aiszx engagement report: {{ engagement.name }}</title>
+{% include "_style.html.j2" %}
+</head>
+<body>
+<main>
+<header>
+<p class="muted">Aiszx {{ meta.framework_version }} · generated {{ meta.generated_at }} by {{ meta.operator }}</p>
+<h1>Engagement report: {{ engagement.name }}</h1>
+<p>Engagement <code>{{ engagement.slug }}</code></p>
+<div class="banner"><b>Confidential.</b> This overview describes the security of the targets of an authorised engagement and is
+intended for that engagement only. Credentials, tokens, keys and hashes are redacted ({{ meta.redactions }} redaction(s)).
+Details and evidence are in the linked target reports.</div>
+<nav><ol>{% for s in meta.sections %}<li><a href="#{{ s.key }}">{{ s.title }}</a></li>{% endfor %}</ol></nav>
+</header>
+
+<section id="engagement"><h2>1. Engagement information</h2>
+<div class="scroll"><table>
+<tr><th>Name</th><td>{{ engagement.name }}</td></tr>
+<tr><th>Identifier</th><td><code>{{ engagement.slug }}</code></td></tr>
+<tr><th>Description</th><td>{{ engagement.description or "-" }}</td></tr>
+<tr><th>Authorisation reference</th><td>{{ engagement.authorisation_ref or "not recorded" }}</td></tr>
+<tr><th>Validity</th><td>{{ engagement.valid_from or "-" }} → {{ engagement.valid_until or "-" }} (status at report time: {{ engagement.validity }})</td></tr>
+<tr><th>Rules of engagement</th><td>{% if engagement.rules_of_engagement %}<code>{{ engagement.rules_of_engagement|text }}</code>{% else %}defaults (no restrictions recorded){% endif %}</td></tr>
+<tr><th>Operator</th><td>{{ meta.operator }}</td></tr>
+</table></div></section>
+
+<section id="scope"><h2>2. Scope</h2>
+<p>{{ scope.note }}</p>
+<div class="scroll"><table><tr><th>Action</th><th>Type</th><th>Value</th><th>Note</th></tr>
+{% for r in scope.includes %}<tr><td>include</td><td>{{ r.type }}</td><td><code>{{ r.value }}</code></td><td>{{ r.note or "" }}</td></tr>{% endfor %}
+{% for r in scope.excludes %}<tr><td><b>exclude</b></td><td>{{ r.type }}</td><td><code>{{ r.value }}</code></td><td>{{ r.note or "" }}</td></tr>{% endfor %}
+{% if not scope.includes and not scope.excludes %}<tr><td colspan="4">no rules recorded</td></tr>{% endif %}
+</table></div></section>
+
+<section id="summary"><h2>3. Summary</h2>
+<ul>{% for line in summary.lines %}<li>{{ line }}</li>{% endfor %}</ul>
+<div class="kpis">{% for s, n in summary.by_severity.items() %}<div class="kpi"><b>{{ n }}</b>{{ sevbadge(s) }}</div>{% endfor %}<div class="kpi"><b>{{ summary.coverage_open }}</b>coverage items need attention</div></div>
+</section>
+
+<section id="targets"><h2>4. Target inventory</h2>
+<div class="scroll"><table><tr><th>Target</th><th>Kind</th><th>Scope now</th><th>Addresses</th><th>Runs</th><th>Last scan</th><th>Last assessment</th><th>Open findings</th><th>Coverage open</th><th>Note</th></tr>
+{% for t in targets.entries[:max_rows] %}<tr><td><code>{{ t.target }}</code></td><td>{{ t.kind }}</td><td>{{ "in scope" if t.in_scope else "OUT OF SCOPE" }}</td><td>{{ t.addresses|join(", ") or "-" }}</td>{% if t.reported %}<td>{{ t.runs }}</td><td>{{ t.last_scan or "-" }}</td><td>{{ t.last_assessment or "none" }}</td><td>{{ t.open_findings }}</td><td>{{ t.coverage_open }}</td><td class="wrap">{{ t.stale_warning or "-" }}</td>{% else %}<td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td class="wrap">not reported: {{ t.reasons|join("; ") }}</td>{% endif %}</tr>
+{% else %}<tr><td colspan="10">no targets</td></tr>{% endfor %}
+</table></div>{{ more(targets.entries) }}
+</section>
+
+<section id="findings"><h2>5. Findings across targets</h2>
+<p>Open findings of the in-scope targets, most severe first. False positives and findings that no longer reproduce are left out; each ID is detailed in its target report.{% if not findings.hypotheses_shown %} Unverified hypotheses are hidden by configuration.{% endif %}</p>
+{% if findings.entries %}<div class="scroll"><table><tr><th>Severity</th><th>Target</th><th>ID</th><th>Finding</th><th>Confidence</th><th>Classification</th><th>Where</th></tr>
+{% for f in findings.entries[:max_rows] %}<tr><td>{{ sevbadge(f.severity) }}</td><td><code>{{ f.target }}</code></td><td>{{ f.id }}</td><td class="wrap">{{ f.title }}</td><td>{{ f.confidence }}</td><td>{{ clsbadge(f.classification) }}</td><td class="wrap">{{ (f.where or "-")|clip(80) }}</td></tr>{% endfor %}
+</table></div>{{ more(findings.entries) }}
+{% else %}<p>No open findings.</p>{% endif %}
+</section>
+
+<section id="coverage"><h2>6. Coverage across targets</h2>
+<p>{{ coverage.note }}</p>
+{% if coverage.matrix.rows %}<div class="scroll"><table><tr><th>Target</th>{% for f in coverage.matrix.families %}<th>{{ f }}</th>{% endfor %}</tr>
+{% for r in coverage.matrix.rows %}<tr><td><code>{{ r.target }}</code></td>{% for c in r.cells %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}
+</table></div>
+{% else %}<p>No in-scope target has coverage data yet.</p>{% endif %}
+{% if coverage.open %}<h3>Items needing attention</h3>
+<div class="scroll"><table><tr><th>Target</th><th>Check</th><th>Unit</th><th>Outcome</th><th>Detail</th></tr>
+{% for i in coverage.open[:max_rows] %}<tr><td><code>{{ i.target }}</code></td><td><code>{{ i.module }}</code></td><td>{{ i.unit or "-" }}</td><td>{{ i.outcome }}{% if i.stale_verdict %} (stale verdict){% endif %}</td><td class="wrap">{{ (i.detail or "-")|clip(120) }}</td></tr>{% endfor %}
+</table></div>{{ more(coverage.open) }}{% endif %}
+</section>
+
+<section id="reports"><h2>7. Target reports</h2>
+<ul>{% for r in reports.entries %}<li><code>{{ r.target }}</code>: {% if r.run_id %}report run {{ r.run_id }}{% if r.refreshed %} (regenerated: {{ r.refreshed }}){% endif %}: {% for fmt, path in r.files.items() %}{{ path|link(fmt) }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}no report{% endif %}</li>
+{% else %}<li>no in-scope targets</li>{% endfor %}</ul>
+</section>
+
+<section id="limitations"><h2>8. Limitations</h2>
+<ul>{% for l in limitations.entries %}<li>{{ l }}</li>{% endfor %}</ul>
+</section>
+</main>
+</body>
+</html>

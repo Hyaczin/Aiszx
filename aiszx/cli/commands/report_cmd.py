@@ -21,8 +21,11 @@ def register(sub: argparse._SubParsersAction, common: argparse.ArgumentParser) -
                        description="Builds a report from everything known about the target (latest result of every "
                                    "module across runs, current findings) and stores it as a new run under "
                                    "runs/<run>/reports/. Secrets are redacted. With reporting.write_consolidated "
-                                   "(default) the same report is also written to <target>/consolidated/.")
-    r.add_argument("target")
+                                   "(default) the same report is also written to <target>/consolidated/. With --all, "
+                                   "writes an engagement overview instead (every target of the engagement chosen with "
+                                   "-e), after regenerating any in-scope target report that is missing or out of date.")
+    r.add_argument("target", nargs="?")
+    r.add_argument("--all", action="store_true", help="engagement overview across all targets (no TARGET)")
     r.add_argument("--format", "-f", dest="formats", action="append", metavar="FMT",
                    help=f"md, html or json; repeat or comma-separate (default: reporting.formats = {', '.join(FORMATS)})")
     r.add_argument("--json", action="store_true", help="print the file locations as JSON")
@@ -57,6 +60,10 @@ def cmd_report(ctx: AppContext, args: argparse.Namespace) -> int:
     from aiszx.reporting.service import Reporter
 
     slug = engagement_slug(ctx, args)
+    if args.all == bool(args.target):
+        raise ValidationError("give a TARGET, or --all for the engagement overview (not both)")
+    if args.all:
+        return _engagement_report(ctx, slug, args)
     res = Reporter(ctx).run(slug, args.target, parse_formats(args.formats))
     if args.json:
         emit_json({"run_id": res.run_id, "files": {k: str(v) for k, v in res.files.items()},
@@ -75,6 +82,28 @@ def cmd_report(ctx: AppContext, args: argparse.Namespace) -> int:
         print(f"  {fmt:<8} {path}")
     if res.consolidated:
         print(f"Latest view (overwritten on each report): {next(iter(res.consolidated.values())).parent}")
+    if "html" in res.files:
+        print(f"Open in a browser: xdg-open {res.files['html']}")
+    return 0
+
+
+def _engagement_report(ctx: AppContext, slug: str, args: argparse.Namespace) -> int:
+    from aiszx.reporting.service import Reporter
+
+    res = Reporter(ctx).run_engagement(slug, parse_formats(args.formats))
+    if args.json:
+        emit_json({"run_id": res.run_id, "files": {k: str(v) for k, v in res.files.items()},
+                   "refreshed": res.refreshed, "redactions": res.model["meta"]["redactions"]})
+        return 0
+    m = res.model
+    print(f"Engagement report {res.run_id} for {m['meta']['engagement']}")
+    for line in m["summary"]["lines"]:
+        print(f"  {line}")
+    for target, why in res.refreshed.items():
+        print(f"  regenerated the report of {target} ({why})")
+    print("Files:")
+    for fmt, path in res.files.items():
+        print(f"  {fmt:<8} {path}")
     if "html" in res.files:
         print(f"Open in a browser: xdg-open {res.files['html']}")
     return 0

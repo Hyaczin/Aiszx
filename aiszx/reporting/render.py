@@ -150,10 +150,12 @@ def _env(fmt: str, link_base: str, max_rows: int, max_value: int):
     return env
 
 
-def render(model: dict[str, Any], fmt: str, *, link_base: str = "", max_rows: int = 300, max_value: int = 400) -> str:
+def render(model: dict[str, Any], fmt: str, *, link_base: str = "", max_rows: int = 300, max_value: int = 400,
+           template: str = "report") -> str:
+    """``template``: ``report`` (one target) or ``engagement`` (overview); the file is ``<template>.<md|html>.j2``."""
     if fmt == "json":
         return json.dumps(model, indent=2, ensure_ascii=False, default=str) + "\n"
-    template = {"markdown": "report.md.j2", "html": "report.html.j2"}[fmt]
+    template = f"{template}.{'md' if fmt == 'markdown' else 'html'}.j2"
     env = _env(fmt, link_base, max_rows, max_value)
     sections = {k: model[k] for k in model if k != "meta"}
     return env.get_template(template).render(meta=model["meta"], **sections)

@@ -1,0 +1,124 @@
+{% macro more(items) %}{% if items|length > max_rows %}
+
+*{{ items|length - max_rows }} more row(s) not shown; see engagement.json.*
+{% endif %}{% endmacro %}
+# Aiszx engagement report: {{ engagement.name }}
+
+Engagement {{ engagement.slug|code }} · generated {{ meta.generated_at }} by {{ meta.operator }} · Aiszx {{ meta.framework_version }}
+
+> **Confidential.** This overview describes the security of the targets of an authorised engagement and is intended for that engagement only.
+> Credentials, tokens, keys and hashes are redacted ({{ meta.redactions }} redaction(s)). Details and evidence are in the linked target reports.
+
+{% for s in meta.sections %}
+{{ s.number }}. {{ s.title }}
+{% endfor %}
+
+## 1. Engagement information
+
+| Field | Value |
+|---|---|
+| Name | {{ engagement.name }} |
+| Identifier | {{ engagement.slug|code }} |
+| Description | {{ engagement.description or "-" }} |
+| Authorisation reference | {{ engagement.authorisation_ref or "not recorded" }} |
+| Valid from | {{ engagement.valid_from or "-" }} |
+| Valid until | {{ engagement.valid_until or "-" }} |
+| Status at report time | {{ engagement.validity }} |
+| Rules of engagement | {{ engagement.rules_of_engagement if engagement.rules_of_engagement else "defaults (no restrictions recorded)" }} |
+| Operator | {{ meta.operator }} |
+
+## 2. Scope
+
+{{ scope.note }}
+
+{% for r in scope.includes %}
+- include {{ r.type }} {{ r.value|code }}{% if r.note %} ({{ r.note }}){% endif %}
+
+{% endfor %}
+{% for r in scope.excludes %}
+- exclude {{ r.type }} {{ r.value|code }}{% if r.note %} ({{ r.note }}){% endif %}
+
+{% endfor %}
+{% if not scope.includes and not scope.excludes %}
+- no rules recorded
+{% endif %}
+
+## 3. Summary
+
+{% for line in summary.lines %}
+- {{ line }}
+{% endfor %}
+
+| Critical | High | Medium | Low | Info | Coverage items needing attention |
+|---|---|---|---|---|---|
+| {{ summary.by_severity.critical }} | {{ summary.by_severity.high }} | {{ summary.by_severity.medium }} | {{ summary.by_severity.low }} | {{ summary.by_severity.info }} | {{ summary.coverage_open }} |
+
+## 4. Target inventory
+
+| Target | Kind | Scope now | Addresses | Runs | Last scan | Last assessment | Open findings | Coverage open | Note |
+|---|---|---|---|---|---|---|---|---|---|
+{% for t in targets.entries[:max_rows] %}
+| {{ t.target|code }} | {{ t.kind }} | {{ "in scope" if t.in_scope else "OUT OF SCOPE" }} | {{ t.addresses|join(", ") or "-" }} | {{ t.runs if t.reported else "-" }} | {{ (t.last_scan or "-") if t.reported else "-" }} | {{ (t.last_assessment or "none") if t.reported else "-" }} | {{ t.open_findings if t.reported else "-" }} | {{ t.coverage_open if t.reported else "-" }} | {% if not t.reported %}not reported: {{ t.reasons|join("; ") }}{% elif t.stale_warning %}{{ t.stale_warning }}{% else %}-{% endif %} |
+{% else %}
+| no targets | | | | | | | | | |
+{% endfor %}
+{{ more(targets.entries)|raw }}
+
+## 5. Findings across targets
+
+Open findings of the in-scope targets, most severe first. False positives and findings that no longer reproduce are left out; each ID is detailed in its target report.{% if not findings.hypotheses_shown %} Unverified hypotheses are hidden by configuration.{% endif %}
+
+
+{% if findings.entries %}
+| Severity | Target | ID | Finding | Confidence | Classification | Where |
+|---|---|---|---|---|---|---|
+{% for f in findings.entries[:max_rows] %}
+| {{ f.severity|sev }} | {{ f.target|code }} | {{ f.id }} | {{ f.title }} | {{ f.confidence }} | {{ f.classification|cls }} | {{ (f.where or "-")|clip(80) }} |
+{% endfor %}
+{{ more(findings.entries)|raw }}
+{% else %}
+No open findings.
+{% endif %}
+
+## 6. Coverage across targets
+
+{{ coverage.note }}
+
+{% if coverage.matrix.rows %}
+| Target |{% for f in coverage.matrix.families %} {{ f }} |{% endfor %}
+
+|---|{% for f in coverage.matrix.families %}---|{% endfor %}
+
+{% for r in coverage.matrix.rows %}
+| {{ r.target|code }} |{% for c in r.cells %} {{ c }} |{% endfor %}
+
+{% endfor %}
+{% else %}
+No in-scope target has coverage data yet.
+{% endif %}
+
+{% if coverage.open %}
+**Items needing attention**
+
+| Target | Check | Unit | Outcome | Detail |
+|---|---|---|---|---|
+{% for i in coverage.open[:max_rows] %}
+| {{ i.target|code }} | {{ i.module }} | {{ i.unit or "-" }} | {{ i.outcome }}{% if i.stale_verdict %} (stale verdict){% endif %} | {{ (i.detail or "-")|clip(120) }} |
+{% endfor %}
+{{ more(coverage.open)|raw }}
+{% endif %}
+
+## 7. Target reports
+
+{% for r in reports.entries %}
+- {{ r.target|code }}: {% if r.run_id %}report run {{ r.run_id }}{% if r.refreshed %} (regenerated: {{ r.refreshed }}){% endif %}: {% for fmt, path in r.files.items() %}{{ path|link(fmt) }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}no report{% endif %}
+
+{% else %}
+- no in-scope targets
+{% endfor %}
+
+## 8. Limitations
+
+{% for l in limitations.entries %}
+- {{ l }}
+{% endfor %}

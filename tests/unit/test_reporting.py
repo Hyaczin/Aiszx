@@ -166,7 +166,7 @@ def test_full_report(app, tmp_path, monkeypatch):
     md, html, js = (res.files[f].read_text(encoding="utf-8") for f in ("markdown", "html", "json"))
     model = json.loads(js)
 
-    # all 15 sections, in order, in every format
+    # all 16 sections, in order, in every format
     assert [s["title"] for s in model["meta"]["sections"]] == [t for _k, t in SECTIONS]
     for n, (_k, title) in enumerate(SECTIONS, 1):
         assert f"## {n}. {title}" in md and f"<h2>{n}. {title}</h2>" in html

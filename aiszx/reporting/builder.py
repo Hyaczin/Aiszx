@@ -1,5 +1,6 @@
 """Report data model: everything known about one target, assembled from the database and the run
-directories, in the 15 sections of the specification. Renderers only format this model.
+directories, in the 15 sections of the specification plus Coverage (Milestone 11). Renderers only
+format this model.
 
 * **Consolidated view.** Like ``assess``, the model uses the latest completed result of every module
   unit across all of the target's runs, the latest port scan per protocol, the latest service
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from aiszx import __version__
+from aiszx.assessment import coverage as C
 from aiszx.assessment.knowledge import gather
 from aiszx.assessment.model import (CLASSIFICATIONS, CONFIDENCES, CONFIRMED, FALSE_POSITIVE, HYPOTHESIS, MANUAL,
                                     POTENTIAL, SCALE_HELP, SEVERITIES, priority)
@@ -30,7 +32,7 @@ from aiszx.reporting.compare import PORT_MODULES, Comparator
 from aiszx.reporting.redact import Redactor
 from aiszx.reporting.settings import ReportSettings
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2: coverage section (Milestone 11)
 SECTIONS = [
     ("engagement", "Engagement information"),
     ("scope", "Scope and exclusions"),
@@ -46,6 +48,7 @@ SECTIONS = [
     ("scales", "Confidence and severity"),
     ("attack_surface", "Attack surface assessment"),
     ("investigation", "Recommended manual investigation"),
+    ("coverage", "Coverage"),
     ("limitations", "Limitations and incomplete checks"),
 ]
 CLASSIFICATION_GROUPS = [
@@ -143,6 +146,7 @@ class ReportBuilder:
         model["scales"] = self.s_scales(model["findings"])
         model["attack_surface"] = self.s_attack_surface(model["findings"])
         model["investigation"] = self.s_investigation(model["findings"])
+        model["coverage"] = self.s_coverage()
         model["summary"] = self.s_summary(model)
         model["limitations"] = self.s_limitations(model)
 
@@ -477,7 +481,22 @@ class ReportBuilder:
                 "note": "Manual follow-up only, within the authorised scope and rules of engagement. Aiszx does not "
                         "perform these actions automatically."}
 
-    # -- 3 + 15 ----------------------------------------------------------------
+    # -- 15 --------------------------------------------------------------------
+    def s_coverage(self) -> dict[str, Any]:
+        cats = {c for s in self.k.services for c in s.categories} if self.k.services_run else None
+        items = C.derive(self.db, self.target.id, cats)
+        families: dict[str, list] = defaultdict(list)
+        for i in items:
+            families[i.family].append(i.to_dict() | {"duration": C.fmt_duration(i.duration_s)})
+        return {"summary": C.summary(items),
+                "open": sum(1 for i in items if i.effective in C.OPEN or i.verdict_stale),
+                "families": [{"family": f, "items": v} for f, v in sorted(families.items())],
+                "note": "One row per module unit: the latest attempt across runs. no_issue_found means the check "
+                        "completed and no current finding cites it; not_applicable means no identified service "
+                        "matches the module family. Analyst verdicts (`coverage mark`) override the derived outcome; "
+                        "STALE means the check ran again after the verdict."}
+
+    # -- 3 + 16 ----------------------------------------------------------------
     def _staleness(self, findings: dict[str, Any]) -> str | None:
         last = findings["last_assessment"]
         if last is None:
