@@ -112,11 +112,15 @@ class Nikto(Module):
 
     def parse(self, unit: WorkUnit, results, ctx: RunContext) -> ModuleResult:
         ep = web.Endpoint.from_inputs(dict(unit.inputs))
-        try:
-            items = load_nikto((ctx.attempt_dir / "raw" / "nikto.json").read_text(encoding="utf-8", errors="replace"))
-        except OSError:
-            items = []
-        res = ModuleResult(artifacts={"items": items}, evidence_descriptions={"nikto.json": "Nikto JSON report"})
+        raw_dir = ctx.attempt_dir / "raw"
+        report = raw_dir / "nikto.json"
+        # Nikto 2.6.0 appends the format extension even when the filename already has it.
+        if not report.exists():
+            report = raw_dir / "nikto.json.json"
+        if not report.exists():
+            raise FileNotFoundError("Nikto did not write nikto.json or nikto.json.json")
+        items = load_nikto(report.read_text(encoding="utf-8", errors="replace"))
+        res = ModuleResult(artifacts={"items": items}, evidence_descriptions={report.name: "Nikto JSON report"})
         for item in items:
             res.observations.append({"key": "nikto.item", "value": item, "url": ep.url})
         res.limitations.append("Nikto items are unverified indicators; validate manually before reporting")

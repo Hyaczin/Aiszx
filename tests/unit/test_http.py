@@ -6,10 +6,10 @@ from types import SimpleNamespace
 import pytest
 
 from aiszx.app import AppContext
-from aiszx.modules.base import PlanContext
+from aiszx.modules.base import PlanContext, WorkUnit
 from aiszx.modules.http import _web as web
 from aiszx.modules.http.content_discovery import parse_ferox, parse_gobuster
-from aiszx.modules.http.nikto import load_nikto, nikto_failure
+from aiszx.modules.http.nikto import Nikto, load_nikto, nikto_failure
 from aiszx.modules.http.probe import parse_ssl_cert_script, parse_tls
 from aiszx.modules.http.whatweb import load_whatweb
 from aiszx.modules.records import ServiceRecord
@@ -100,6 +100,30 @@ def test_nikto_fail_line_is_a_failure_not_an_empty_scan():
     assert nikto_failure(out) == "nikto did not scan: Unable to connect to 10.0.0.5:80."
     assert "box.htb does not resolve" in nikto_failure(out, "box.htb")
     assert nikto_failure("+ Target IP: 10.0.0.5\n+ 8219 requests: 0 errors and 8 items reported\n") is None
+
+
+@pytest.mark.parametrize("filename", ["nikto.json", "nikto.json.json"])
+def test_nikto_imports_report_under_either_filename(tmp_path, filename):
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    item = {"id": "1", "method": "GET", "url": "/", "msg": "Missing security header"}
+    (raw / filename).write_text(json.dumps([{"vulnerabilities": [item]}]), encoding="utf-8")
+    endpoint = web.endpoints(pctx([svc(80, ["http"])]))[0]
+    unit = WorkUnit("http.nikto", endpoint.key, endpoint.inputs())
+
+    result = Nikto().parse(unit, [], SimpleNamespace(attempt_dir=tmp_path))
+
+    assert result.artifacts["items"] == [item]
+    assert result.observations == [{"key": "nikto.item", "value": item, "url": endpoint.url}]
+    assert result.evidence_descriptions == {filename: "Nikto JSON report"}
+
+
+def test_nikto_missing_report_fails_import(tmp_path):
+    endpoint = web.endpoints(pctx([svc(80, ["http"])]))[0]
+    unit = WorkUnit("http.nikto", endpoint.key, endpoint.inputs())
+
+    with pytest.raises(FileNotFoundError, match="Nikto did not write"):
+        Nikto().parse(unit, [], SimpleNamespace(attempt_dir=tmp_path))
 
 
 # --- end to end with fake tools --------------------------------------------------------
