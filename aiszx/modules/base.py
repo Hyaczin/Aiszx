@@ -232,6 +232,10 @@ class Module(abc.ABC):
         """Return why this module cannot run in this context (unit becomes SKIPPED), or None."""
         return None
 
+    def unit_skip_reason(self, unit: WorkUnit, ctx: PlanContext) -> str | None:
+        """Return why this one unit cannot run (it becomes SKIPPED while the others run), or None."""
+        return None
+
     def plan(self, ctx: PlanContext) -> list[WorkUnit]:
         """Default: one unit for the target host."""
         return [WorkUnit(self.meta.id, "host", {"target": ctx.target.canonical, "address": ctx.address})]

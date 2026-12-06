@@ -25,7 +25,7 @@ Work through the steps in order. Each one says what you should see; if you see s
 | 1 | `git clone https://github.com/Hyaczin/Aiszx.git ~/Aiszx && cd ~/Aiszx` | repository cloned | check network / proxy |
 | 2 | `pyenv versions` (optional) | a 3.11+ interpreter is listed | `pyenv install 3.11` (see your Python guide); or use Parrot's `python3` |
 | 3 | `bash install.sh --dry-run` | a list of `would run:` lines ending in `dry run complete`; nothing changes | follow the printed message (e.g. `sudo apt install python3-venv`) |
-| 4 | `bash install.sh --dev` | `.venv` created, PyYAML, Jinja2 and pytest installed, `Aiszx 1.2.1 initialised`, then a `doctor` summary | read the `[FAIL]` lines; each has a fix |
+| 4 | `bash install.sh --dev` | `.venv` created, PyYAML, Jinja2 and pytest installed, `Aiszx 1.2.2 initialised`, then a `doctor` summary | read the `[FAIL]` lines; each has a fix |
 | 5 | `.venv/bin/python -m pytest -q` | all tests pass (about 345) | report the failing test output |
 | 6 | `python3 pentest.py doctor` | no `[FAIL]` lines. `[WARN]` for optional items is fine. | apply the `->` suggestion under each problem |
 | 7 | `python3 pentest.py tools missing` | the list of optional tools you might install, each with a recommended method (Milestone 10 adds `ffuf` and `impacket-rpcdump`: `sudo apt install ffuf impacket-scripts`) | install what you need. `tools install --interactive` asks before every step. |

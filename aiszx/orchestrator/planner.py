@@ -135,12 +135,13 @@ class Planner:
                 "profile": {sec: profile.params.get(sec) for sec in meta.profile_sections},
             })
             for unit in units:
+                why = reason or module.unit_skip_reason(unit, pctx)
                 planned.append(PlannedUnit(
                     module=module, unit=unit, config=cfg,
                     input_fp=fingerprint(dict(unit.inputs)), config_fp=config_fp,
-                    state=SKIPPED if reason else PENDING, skip_reason=reason, needs_approval=needs_approval,
+                    state=SKIPPED if why else PENDING, skip_reason=why, needs_approval=needs_approval,
                     tool_launch=launch, tool_versions=versions, tool_details=details,
                     depends_on=[d for d in meta.depends_on if d in present],
-                    decision="skip" if reason else "run", decision_reason=reason or "",
+                    decision="skip" if why else "run", decision_reason=why or "",
                 ))
         return planned
