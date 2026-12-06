@@ -235,3 +235,13 @@ def test_hostname_hint_rule_skips_names_already_tested():
     assert by_rule["HTTP-008"].discriminator == "dev.box.htb" and "box.htb," not in by_rule["HTTP-008"].description
     done = Knowledge(TARGET, observations=[hint], endpoints=[{"host": "box.htb"}, {"host": "dev.box.htb"}])
     assert "HTTP-008" not in run_rules(done)[0]
+
+
+def test_vhost_rule_skips_names_already_tested():
+    # same live run: a discovered vhost was accepted and enumerated, but VHOST-001 still listed it
+    found = obs("http.vhost_found", ["files.box.htb", "admin.box.htb"], url="http://box.htb/")
+    partly = Knowledge(TARGET, observations=[found], endpoints=[{"host": "box.htb"}, {"host": "files.box.htb"}])
+    assert run_rules(partly)[0]["VHOST-001"].discriminator == "admin.box.htb"
+    done = Knowledge(TARGET, observations=[found],
+                     endpoints=[{"host": "box.htb"}, {"host": "files.box.htb"}, {"host": "admin.box.htb"}])
+    assert "VHOST-001" not in run_rules(done)[0]

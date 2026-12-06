@@ -36,13 +36,15 @@ _GOBUSTER_RE = re.compile(r"^(/\S*)\s+\(Status:\s*(\d{3})\)(?:\s+\[Size:\s*(\d+)
 
 
 def parse_ferox(text: str) -> list[dict]:
+    """Response lines from feroxbuster's JSON output. Not-found (404) lines are dropped: newer feroxbuster
+    versions report every status by default, which turned a 404-only scan into dozens of fake paths."""
     out = []
     for line in text.splitlines():
         try:
             item = json.loads(line)
         except ValueError:
             continue
-        if item.get("type") == "response":
+        if item.get("type") == "response" and item.get("status") != 404:
             out.append(item)
     return out
 
@@ -51,7 +53,7 @@ def parse_gobuster(text: str) -> list[dict]:
     out = []
     for line in text.splitlines():
         m = _GOBUSTER_RE.match(line.strip())
-        if m:
+        if m and int(m.group(2)) != 404:
             out.append({"path": m.group(1), "status": int(m.group(2)),
                         "content_length": int(m.group(3)) if m.group(3) else None, "location": m.group(4)})
     return out
@@ -104,7 +106,7 @@ class ContentDiscovery(Module):
         if unit.inputs["tool"] == "feroxbuster":
             argv = ["-u", ep.address_url, "-w", unit.inputs["wordlist"], "-t", str(int(o["threads"])),
                     "-d", str(int(o["depth"])), "-k", "--no-state", "--json", "-o", "ferox.json",
-                    "--time-limit", str(o["time_limit"]), "--silent", *web.host_header(ep)]
+                    "--time-limit", str(o["time_limit"]), "--silent", "-C", "404", *web.host_header(ep)]
             if exts:
                 argv += ["-x", exts]
             return [Command("ferox", argv, tool="feroxbuster", targets=web.targets(ep), ok_exit_codes=(0, 1))]

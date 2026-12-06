@@ -425,7 +425,8 @@ def _nse(k: Knowledge, script: str) -> list[Observation]:
 @rule("VHOST-001")
 def vhosts_found(k: Knowledge) -> list[FindingDraft]:
     obs = k.find("http.vhost_found")
-    names = sorted({n for o in obs for n in (o.value or [])})
+    tested = {e.get("host") for e in k.endpoints}   # accepted names get their own endpoint once enumerated
+    names = sorted({n for o in obs for n in (o.value or [])} - tested)
     if not names:
         return []
     return [FindingDraft("VHOST-001", f"{len(names)} additional virtual host(s) answered", "info", "medium", MANUAL,
