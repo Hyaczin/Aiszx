@@ -52,12 +52,14 @@ There is one row per module unit, taken from its latest attempt across runs. Not
 
 | Outcome | Meaning |
 |---|---|
-| `reported` | the check completed and an open finding (confirmed or potential) cites it as evidence |
-| `needs_follow_up` | the check completed and only findings that still need a human cite it (requires manual validation, unverified hypothesis) |
+| `needs_follow_up` | the check completed and at least one open finding citing it still needs a human (requires manual validation, unverified hypothesis), even if other findings on it are confirmed |
+| `reported` | the check completed and every open finding citing it is confirmed or potential |
 | `no_issue_found` | the check completed and no current finding cites it |
 | `skipped` / `failed` / `incomplete` | the latest attempt did not complete and no earlier result exists (the reason is shown) |
 | `not_applicable` | no module of this family ran, and no identified service matches it (for example, no SMB service) |
 | `not_run` | no module of this family ran, but it could apply (or services are not identified yet) |
+
+Exploit-DB version hypotheses are attached to the service-identification check. A finding that needs a human but can't be tied to any check is listed as its own `assessment` row, so `coverage list --open` always shows it.
 
 If a check completed earlier but a newer attempt failed, the outcome comes from the completed result (the one assessment used), and the newer attempt is noted.
 

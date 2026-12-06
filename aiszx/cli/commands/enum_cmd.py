@@ -117,6 +117,7 @@ def cmd_web(ctx: AppContext, args: argparse.Namespace) -> int:
             continue
         hints.update(data.get("artifacts", {}).get("hostname_hints", []))
         observations += [o for o in data.get("observations", []) if o["key"] != "http.hostname_hints"]
+    hints -= {r["host"] for r in web["endpoints"]}   # a name with its own endpoint has been tested
     if args.json:
         emit_json({"run_id": run_id, "endpoints": [dict(r) for r in web["endpoints"]],
                    "resources": [dict(r) for r in web["resources"]], "technologies": [dict(r) for r in web["technologies"]],

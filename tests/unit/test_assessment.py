@@ -224,3 +224,14 @@ def test_cli_assess_findings_mark(cli, monkeypatch, capsys):
     rows = json.loads(capsys.readouterr().out)
     assert next(r for r in rows if r["id"] == fid)["analyst_notes"] == "lab default"
     assert cli("findings", "show", "F-nope") == 4
+
+
+def test_hostname_hint_rule_skips_names_already_tested():
+    # seen on a live lab run: a name was accepted and probed, but HTTP-008 still asked to accept it
+    url = "http://10.129.73.247/"
+    hint = obs("http.hostname_hints", ["box.htb", "dev.box.htb"], url=url)
+    tested = Knowledge(TARGET, observations=[hint], endpoints=[{"host": "box.htb", "url": "http://box.htb/"}])
+    by_rule, _ = run_rules(tested)
+    assert by_rule["HTTP-008"].discriminator == "dev.box.htb" and "box.htb," not in by_rule["HTTP-008"].description
+    done = Knowledge(TARGET, observations=[hint], endpoints=[{"host": "box.htb"}, {"host": "dev.box.htb"}])
+    assert "HTTP-008" not in run_rules(done)[0]
