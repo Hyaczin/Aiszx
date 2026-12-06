@@ -1,6 +1,6 @@
 # Aiszx — Architecture Review & Design
 
-**Status:** Approved 2026-11-25. Milestones 1–10 implemented (version 1.1.1). Implementation notes are in §13 to §19 and §21; the Milestone 10 plan is §20.
+**Status:** Approved 2026-11-25. Milestones 1–11 implemented (version 1.2.0). Implementation notes are in §13 to §19, §21 and §23; the Milestone 10 plan is §20, the Milestone 11 plan and notes are §22–23.
 **Date:** 2026-11-25
 **Scope of this document:** Section 21 of the project specification — architecture review, improvements, final layout, schema, module interface, orchestration, recovery, tool detection, challenges and phased plan.
 
@@ -1118,7 +1118,7 @@ Real use should drive the final list: findings from your next few boxes (command
 
 ---
 
-## 22. Milestone 11 plan: coverage ledger and engagement report (proposed 2026-12-06)
+## 22. Milestone 11 plan: coverage ledger and engagement report (proposed and implemented 2026-12-06)
 
 **Goal.** Make it possible to answer, for one target or a whole engagement, "what did we actually check, what did it find, and what is still open?" This addresses the documented limitation that reports cover one target ([LIMITATIONS](LIMITATIONS.md)). The idea comes from an external comparison with ARTEX's coverage ledger. Nothing here adds scanning: it is bookkeeping and reporting over data Aiszx already stores.
 
@@ -1145,3 +1145,15 @@ Real use should drive the final list: findings from your next few boxes (command
 
 1. **Coverage is derived and also takes analyst verdicts**, stored in a new table (package B), the same way findings take analyst classifications.
 2. **The engagement report is an overview with links**, and it refreshes missing or stale target reports first (package D). It is not one merged document.
+
+---
+
+## 23. Milestone 11 implementation notes
+
+- **Coverage** lives in `aiszx/assessment/coverage.py` and is computed on demand (`derive`): latest attempt per (module, unit) across the target's runs, findings matched through their evidence refs (`module`, `unit`), and module families from the `modules` table (kept in sync by the orchestrator). A completed result wins over a newer failed or skipped attempt, because that result is what assessment used; the newer attempt is reported in `newer_attempt`. A unit cited by both a definite finding (confirmed or potential) and a tentative one counts as `reported`.
+- **Deviation from §22: a seventh outcome, `not_run`.** A family with no units whose categories match an identified service (or any family while services are unknown) is `not_run`, not `not_applicable`: the module could apply but has not run. Families without categories (for example `core`) are always `not_run` when absent.
+- **Verdicts** (migration `0008_coverage_verdicts`, schema v8) are keyed by `(target_id, scope, unit_key)`. `scope` is a family, a module id or a module id with a unit (`unit_key` is `''` for the whole module or family, so the unique constraint works without NULLs). Lookup order: unit, then module, then family. A verdict is `stale` when the unit's latest attempt (of any state) ended after the verdict was last updated. A new verdict without `--note` keeps the previous note.
+- **Target report:** Coverage is section 15 and Limitations moves to 16. The JSON `schema_version` is 2. The HTML stylesheet moved to `templates/_style.html.j2`, shared with the engagement report.
+- **Engagement report** (`aiszx/reporting/engagement.py`, `Reporter.run_engagement`): for each target from `targets().list(eng)`, the current scope decision decides whether it is reported. A target's latest completed report is stale when a completed unit or assessment is newer (by `ended_at`, or created after the report by rowid, which breaks same-second ties), or when analyst classifications or coverage verdicts were updated after it started. Fresh targets get an in-memory `ReportBuilder` model, so both reports always read the same data. The overview is an execution with `target_id` NULL, like `discover`. Links are paths relative to the engagement directory, rendered with the existing `link` filter. `render()` gained a `template` argument (`report` or `engagement`).
+- **CLI:** `coverage list|mark` (new `coverage_cmd.py`); `report` takes an optional TARGET or `--all` (exactly one); `history` shows DURATION per run and per unit, and `duration_s` in `--json`.
+- **Tests:** `tests/unit/test_coverage_m11.py` (duration helpers, every derivation case including false positives and newer failed attempts, verdict precedence, staleness, note handling, the Coverage section with an escaped analyst note, the engagement report over an assessed, an unreported and an out-of-scope target with link checks and refresh rules, CLI, migration).

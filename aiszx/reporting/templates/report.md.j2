@@ -390,7 +390,26 @@ No investigation steps (no open findings).
 {% endfor %}
 {{ more(investigation.steps)|raw }}
 
-## 15. Limitations and incomplete checks
+## 15. Coverage
+
+{{ coverage.note }}
+
+{% if coverage.summary %}
+**Outcomes:** {% for k, n in coverage.summary.items() %}{{ n }} {{ k }}{% if not loop.last %}, {% endif %}{% endfor %}{% if coverage.open %} ({{ coverage.open }} need attention){% endif %}
+
+
+| Family | Check | Unit | Outcome | Analyst verdict | Run | Time | Detail |
+|---|---|---|---|---|---|---|---|
+{% for f in coverage.families %}
+{% for i in f["items"][:max_rows] %}
+| {{ f.family }} | {{ i.module }} | {{ i.unit or "-" }} | {{ i.outcome }} | {% if i.verdict %}{{ i.verdict }}{% if i.verdict_stale %} (STALE){% endif %}{% if i.verdict_note %}: {{ i.verdict_note|clip(120) }}{% endif %}{% else %}-{% endif %} | {{ i.run_id or "-" }} | {{ i.duration }} | {% if i.findings %}{{ i.findings|join(", ") }}{% else %}{{ (i.reason or "")|clip(120) }}{% endif %}{% if i.newer_attempt %} (newer attempt {{ i.newer_attempt.state|lower }}){% endif %} |
+{% endfor %}
+{% endfor %}
+{% else %}
+No checks have run against this target yet.
+{% endif %}
+
+## 16. Limitations and incomplete checks
 
 {% for l in limitations.entries %}
 - {{ l }}

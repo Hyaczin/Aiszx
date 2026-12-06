@@ -9,6 +9,7 @@ import argparse
 import json
 
 from aiszx.app import AppContext
+from aiszx.assessment.coverage import duration_seconds, fmt_duration
 from aiszx.cli.commands import engagement_slug
 from aiszx.cli.output import emit_json, kv, table
 from aiszx.core.errors import NotFoundError
@@ -36,7 +37,8 @@ def cmd_history(ctx: AppContext, args: argparse.Namespace) -> int:
         rows = store.executions_for_target(target.id)
         if args.json:
             emit_json([{k: r[k] for k in ("run_id", "command", "profile", "status", "started_at", "ended_at",
-                                          "pinned_address", "workspace_path")} | {"units": json.loads(r["summary_json"])}
+                                          "pinned_address", "workspace_path")} | {"units": json.loads(r["summary_json"]),
+                                          "duration_s": duration_seconds(r["started_at"], r["ended_at"])}
                        for r in rows])
             return 0
         if not rows:
@@ -44,8 +46,9 @@ def cmd_history(ctx: AppContext, args: argparse.Namespace) -> int:
             return 0
         print(f"Runs of {target.canonical} (engagement {eng.slug})")
         print(table([(r["run_id"], r["command"], r["profile"], r["status"], _counts(r), r["started_at"],
-                      r["ended_at"] or "-") for r in rows],
-                    ("RUN", "COMMAND", "PROFILE", "STATUS", "UNITS", "STARTED", "ENDED")))
+                      r["ended_at"] or "-", fmt_duration(duration_seconds(r["started_at"], r["ended_at"])))
+                     for r in rows],
+                    ("RUN", "COMMAND", "PROFILE", "STATUS", "UNITS", "STARTED", "ENDED", "DURATION")))
         return 0
 
     ex = store.find_run(target.id, args.run_id)
@@ -55,7 +58,8 @@ def cmd_history(ctx: AppContext, args: argparse.Namespace) -> int:
     if args.json:
         emit_json({"run": {k: ex[k] for k in ex.keys() if k not in ("config_snapshot",)}
                    | {"config": json.loads(ex["config_snapshot"])},
-                   "units": [dict(u) | {"attempts": [dict(a) for a in store.attempts(u["id"])]} for u in units]})
+                   "units": [dict(u) | {"duration_s": duration_seconds(u["started_at"], u["ended_at"]),
+                                        "attempts": [dict(a) for a in store.attempts(u["id"])]} for u in units]})
         return 0
     snapshot = json.loads(ex["config_snapshot"])
     print(f"Run {ex['run_id']} of {target.canonical}: {ex['status']}")
@@ -64,12 +68,14 @@ def cmd_history(ctx: AppContext, args: argparse.Namespace) -> int:
         ("command", ex["command"] + "".join(f" -m {m}" for m in modules)), ("profile", ex["profile"]),
         ("safety ceiling", snapshot.get("ceiling")), ("address", ex["pinned_address"]),
         ("started", ex["started_at"]), ("ended", ex["ended_at"]),
+        ("duration", fmt_duration(duration_seconds(ex["started_at"], ex["ended_at"]))),
         ("workspace", ctx.config.data_dir / ex["workspace_path"]),
         ("evidence files", store.evidence_count(ex["id"])), ("units", _counts(ex)),
     ]))
     rows = []
     for u in units:
         detail = u["summary"] or u["error_message"] or u["skip_reason"] or ""
-        rows.append((u["module_id"], u["unit_key"], u["state"], u["attempt"], detail[:110]))
-    print(table(rows, ("MODULE", "UNIT", "STATE", "ATTEMPTS", "DETAIL"), indent="  "))
+        rows.append((u["module_id"], u["unit_key"], u["state"], u["attempt"],
+                     fmt_duration(duration_seconds(u["started_at"], u["ended_at"])), detail[:100]))
+    print(table(rows, ("MODULE", "UNIT", "STATE", "ATTEMPTS", "DURATION", "DETAIL"), indent="  "))
     return 0

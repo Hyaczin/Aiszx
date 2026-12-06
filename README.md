@@ -9,7 +9,7 @@
 A modular recon, enumeration and assessment framework for authorised penetration testing,<br>
 HTB Academy and lab work on Parrot Security OS. Every finding comes with the evidence behind it.
 
-[![release](https://img.shields.io/badge/release-v1.1.1-8c4f33)](https://github.com/Hyaczin/Aiszx/releases)
+[![release](https://img.shields.io/badge/release-v1.2.0-8c4f33)](https://github.com/Hyaczin/Aiszx/releases)
 [![license](https://img.shields.io/badge/license-MIT-f59e0b)](LICENSE)
 [![ci](https://github.com/Hyaczin/Aiszx/actions/workflows/ci.yml/badge.svg)](https://github.com/Hyaczin/Aiszx/actions/workflows/ci.yml)
 [![python](https://img.shields.io/badge/python-3.11%2B-3776ab?logo=python&logoColor=white)](docs/INSTALLATION.md#requirements)
@@ -46,7 +46,7 @@ Aiszx assists a human tester. It automates the repetitive parts: target and scop
 - **Web enumeration.** HTTP probe, WhatWeb, EyeWitness screenshots, content discovery, Nikto and virtual-host discovery, with host-name hints that you accept before they are used. → [Web](docs/usage/web.md)
 - **Service enumeration.** SMB, DNS, MSRPC, SSH, FTP, LDAP/AD, NFS, SNMP, Redis, MongoDB, Elasticsearch and more, with no credentials and no brute force. → [Services](docs/usage/services.md)
 - **Findings with evidence.** Observations become findings with severity, confidence and classification. An open port alone is never a finding. → [Findings](docs/usage/findings.md)
-- **Reports.** Markdown, HTML and JSON, with secrets redacted and every finding linked to its evidence files. `compare` shows what changed between runs. → [Reports](docs/usage/reports.md)
+- **Reports.** Markdown, HTML and JSON, with secrets redacted and every finding linked to its evidence files. A coverage ledger shows what was checked, including checks that found nothing, and takes your own verdicts. `report --all` writes an engagement-wide overview. `compare` shows what changed between runs. → [Reports](docs/usage/reports.md)
 - **Built to survive crashes.** Checkpoints in SQLite, hashed evidence, `resume`, `doctor` health checks and backups. → [Runs and maintenance](docs/usage/runs.md)
 
 ## Documentation

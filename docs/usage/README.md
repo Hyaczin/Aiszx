@@ -9,7 +9,7 @@ Global options work before or after the command: `--data-dir`, `--config-dir`, `
 | [Web enumeration](web.md) | web modules, virtual hosts, host-name hints |
 | [Service enumeration](services.md) | SMB, DNS, MSRPC, SSH, FTP, LDAP, NFS, SNMP, NSE, … |
 | [Findings](findings.md) | `assess`, severity, confidence, classification, rules |
-| [Reports](reports.md) | Markdown/HTML/JSON reports, redaction, `compare` |
+| [Reports](reports.md) | Markdown/HTML/JSON reports, redaction, `coverage`, engagement report (`report --all`), `compare` |
 | [Runs and maintenance](runs.md) | `run`, `history`, `resume`, workspaces, `doctor`, backups, crash recovery |
 
 ## Exit codes

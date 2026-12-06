@@ -8,8 +8,8 @@
 python3 pentest.py modules list                                  # available modules, safety class, tools
 python3 pentest.py -e htb-box-reset run 10.129.73.247 -m recon.tcp_ports -m recon.service_id
 python3 pentest.py -e htb-box-reset run 10.129.73.247 -m core.connectivity
-python3 pentest.py -e htb-box-reset history 10.129.73.247        # all runs of the target
-python3 pentest.py -e htb-box-reset history 10.129.73.247 --run 2026-11-25_160000
+python3 pentest.py -e htb-box-reset history 10.129.73.247        # all runs of the target, with durations
+python3 pentest.py -e htb-box-reset history 10.129.73.247 --run 2026-11-25_160000   # units, state, duration, reason
 python3 pentest.py -e htb-box-reset resume 10.129.73.247         # continue the last run
 ```
 ```
