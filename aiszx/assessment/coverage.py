@@ -3,10 +3,10 @@
 Outcomes are **derived on demand** (nothing is stored) from the latest attempt of every module unit
 across the target's runs, the current findings and the module catalogue:
 
-* ``reported``         the unit completed and an open finding (not a false positive) cites it as
-                       evidence, with a definite classification (confirmed / potential).
-* ``needs_follow_up``  the unit completed and is cited only by findings that still need a human:
-                       ``requires_manual_validation`` or ``unverified_hypothesis``.
+* ``needs_follow_up``  the unit completed and at least one open finding citing it still needs a human
+                       (``requires_manual_validation`` or ``unverified_hypothesis``), even if others are definite.
+* ``reported``         the unit completed and every open finding citing it (false positives excluded)
+                       is definite (confirmed / potential).
 * ``no_issue_found``   the unit completed and no current finding cites it.
 * ``skipped``          the latest attempt was skipped (reason kept), and no completed result exists.
 * ``failed``           the latest attempt failed, and no completed result exists.
@@ -14,6 +14,11 @@ across the target's runs, the current findings and the module catalogue:
 * ``not_applicable``   a module family with no units for the target whose service categories match none
                        of the target's identified services.
 * ``not_run``          a module family with no units for the target that could apply (or services are unknown).
+
+A finding without evidence refs (Exploit-DB version hypotheses are built from the service list) is
+attributed through its ``service_key`` to the unit that identified the service (``recon.service_id``,
+or ``recon.udp`` for UDP). One that still matches no unit is listed as its own ``needs_follow_up``
+item (family ``assessment``), so a finding that needs a human never drops out of ``coverage --open``.
 
 When a completed result exists but a newer attempt did not complete, the outcome comes from the
 completed result (it is what assessment used) and ``newer_attempt`` says what happened since.
@@ -43,7 +48,6 @@ VERDICTS = (RULED_OUT, FOLLOW_UP, NOT_APPLICABLE)
 # most attention first: used to pick one outcome per cell of the engagement matrix
 ATTENTION = (FAILED, INCOMPLETE, FOLLOW_UP, REPORTED, NOT_RUN, SKIPPED, NO_ISSUE, RULED_OUT, NOT_APPLICABLE)
 OPEN = (FAILED, INCOMPLETE, FOLLOW_UP)
-DEFINITE = ("confirmed_observation", "potential_vulnerability")
 TENTATIVE = ("requires_manual_validation", "unverified_hypothesis")
 
 
@@ -99,11 +103,18 @@ def _effective_cls(row) -> str:
     return row["analyst_classification"] or row["classification"]
 
 
-def _citations(db: Database, target_id: str) -> dict[tuple[str, str], list[tuple[str, str]]]:
-    """(module, unit) → [(finding id, effective classification)] for open, non-false-positive findings."""
+SERVICE_SOURCES = {"tcp": "recon.service_id", "udp": "recon.udp"}
+
+
+def _citations(db: Database, target_id: str, done_units: Iterable[tuple[str, str]] = ()
+               ) -> tuple[dict[tuple[str, str], list[tuple[str, str]]], list[Any]]:
+    """(module, unit) → [(finding id, effective classification)] for open, non-false-positive findings,
+    plus the findings that could not be attributed to any completed unit."""
     out: dict[tuple[str, str], list[tuple[str, str]]] = defaultdict(list)
-    for f in db.query("SELECT id, classification, analyst_classification, evidence_json FROM findings"
-                      " WHERE target_id = ? AND status = 'open' ORDER BY id", (target_id,)):
+    done = set(done_units)
+    unattributed = []
+    for f in db.query("SELECT id, title, service_key, classification, analyst_classification, evidence_json"
+                      " FROM findings WHERE target_id = ? AND status = 'open' ORDER BY id", (target_id,)):
         cls = _effective_cls(f)
         if cls == "false_positive":
             continue
@@ -111,12 +122,17 @@ def _citations(db: Database, target_id: str) -> dict[tuple[str, str], list[tuple
             refs = json.loads(f["evidence_json"] or "[]")
         except ValueError:
             refs = []
-        for ref in refs if isinstance(refs, list) else []:
-            if isinstance(ref, dict) and ref.get("module") and ref.get("unit") is not None:
-                key = (ref["module"], str(ref["unit"]))
-                if (f["id"], cls) not in out[key]:
-                    out[key].append((f["id"], cls))
-    return out
+        keys = [(ref["module"], str(ref["unit"])) for ref in (refs if isinstance(refs, list) else [])
+                if isinstance(ref, dict) and ref.get("module") and ref.get("unit") is not None]
+        if not keys and f["service_key"]:
+            source = SERVICE_SOURCES.get(f["service_key"].partition("/")[0])
+            keys = [k for k in sorted(done) if k[0] == source]
+        if not keys:
+            unattributed.append({"id": f["id"], "title": f["title"], "classification": cls})
+        for key in keys:
+            if (f["id"], cls) not in out[key]:
+                out[key].append((f["id"], cls))
+    return out, unattributed
 
 
 def verdicts(db: Database, target_id: str) -> dict[tuple[str, str], Any]:
@@ -137,7 +153,7 @@ def derive(db: Database, target_id: str, service_categories: Iterable[str] | Non
         latest_any.setdefault(key, r)
         if r["state"] == "COMPLETED":
             latest_done.setdefault(key, r)
-    cites = _citations(db, target_id)
+    cites, unattributed = _citations(db, target_id, latest_done.keys())
     items: list[CoverageItem] = []
     for key in sorted(latest_any):
         module, unit = key
@@ -145,8 +161,8 @@ def derive(db: Database, target_id: str, service_categories: Iterable[str] | Non
         last, done = latest_any[key], latest_done.get(key)
         if done is not None:
             found = cites.get(key, [])
-            definite = [fid for fid, cls in found if cls in DEFINITE]
-            outcome = REPORTED if definite else FOLLOW_UP if found else NO_ISSUE
+            tentative = [fid for fid, cls in found if cls in TENTATIVE]
+            outcome = FOLLOW_UP if tentative else REPORTED if found else NO_ISSUE
             item = CoverageItem(family, module, unit, outcome, run_id=done["run_id"], finished_at=done["ended_at"],
                                 duration_s=duration_seconds(done["started_at"], done["ended_at"]),
                                 findings=[fid for fid, _ in found])
@@ -162,6 +178,11 @@ def derive(db: Database, target_id: str, service_categories: Iterable[str] | Non
                                 duration_s=duration_seconds(last["started_at"], last["ended_at"]))
         item.latest_attempt_at = last["ended_at"] or item.finished_at
         items.append(item)
+
+    for f in unattributed:
+        if f["classification"] in TENTATIVE:
+            items.append(CoverageItem("assessment", "assessment", f["id"], FOLLOW_UP,
+                                      reason=f"{f['title']} (finding not tied to a check)", findings=[f["id"]]))
 
     # families that never produced a unit for this target
     seen = {i.family for i in items}

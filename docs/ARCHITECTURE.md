@@ -1,6 +1,6 @@
 # Aiszx — Architecture Review & Design
 
-**Status:** Approved 2026-11-25. Milestones 1–11 implemented (version 1.2.0). Implementation notes are in §13 to §19, §21 and §23; the Milestone 10 plan is §20, the Milestone 11 plan and notes are §22–23.
+**Status:** Approved 2026-11-25. Milestones 1–11 implemented (version 1.2.1). Implementation notes are in §13 to §19, §21 and §23; the Milestone 10 plan is §20, the Milestone 11 plan and notes are §22–23.
 **Date:** 2026-11-25
 **Scope of this document:** Section 21 of the project specification — architecture review, improvements, final layout, schema, module interface, orchestration, recovery, tool detection, challenges and phased plan.
 
@@ -1150,7 +1150,7 @@ Real use should drive the final list: findings from your next few boxes (command
 
 ## 23. Milestone 11 implementation notes
 
-- **Coverage** lives in `aiszx/assessment/coverage.py` and is computed on demand (`derive`): latest attempt per (module, unit) across the target's runs, findings matched through their evidence refs (`module`, `unit`), and module families from the `modules` table (kept in sync by the orchestrator). A completed result wins over a newer failed or skipped attempt, because that result is what assessment used; the newer attempt is reported in `newer_attempt`. A unit cited by both a definite finding (confirmed or potential) and a tentative one counts as `reported`.
+- **Coverage** lives in `aiszx/assessment/coverage.py` and is computed on demand (`derive`): latest attempt per (module, unit) across the target's runs, findings matched through their evidence refs (`module`, `unit`), and module families from the `modules` table (kept in sync by the orchestrator). A completed result wins over a newer failed or skipped attempt, because that result is what assessment used; the newer attempt is reported in `newer_attempt`. A unit cited by any tentative finding (requires manual validation, unverified hypothesis) is `needs_follow_up`, even if definite findings cite it too (changed in 1.2.1: seen on a live lab run, where a definite finding hid a follow-up one). Findings without evidence refs (Exploit-DB hypotheses) are attributed through `service_key` to `recon.service_id` (TCP) or `recon.udp`; tentative ones that still match no unit become `assessment` rows.
 - **Deviation from §22: a seventh outcome, `not_run`.** A family with no units whose categories match an identified service (or any family while services are unknown) is `not_run`, not `not_applicable`: the module could apply but has not run. Families without categories (for example `core`) are always `not_run` when absent.
 - **Verdicts** (migration `0008_coverage_verdicts`, schema v8) are keyed by `(target_id, scope, unit_key)`. `scope` is a family, a module id or a module id with a unit (`unit_key` is `''` for the whole module or family, so the unique constraint works without NULLs). Lookup order: unit, then module, then family. A verdict is `stale` when the unit's latest attempt (of any state) ended after the verdict was last updated. A new verdict without `--note` keeps the previous note.
 - **Target report:** Coverage is section 15 and Limitations moves to 16. The JSON `schema_version` is 2. The HTML stylesheet moved to `templates/_style.html.j2`, shared with the engagement report.

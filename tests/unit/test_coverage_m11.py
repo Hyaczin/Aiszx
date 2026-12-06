@@ -265,3 +265,41 @@ def test_migration_adds_verdict_table(app):
 def test_cli_mark_rejects_malformed_check(cli, bad, capsys):
     assert cli("init") == 0 and cli("scope", "add", "10.129.0.0/16") == 0 and cli("target", "add", TARGET) == 0
     assert cli("coverage", "mark", TARGET, bad, "--as", "ruled_out") == 2
+
+
+def _finding(app, fid, *, cls, service_key=None, evidence="[]"):
+    app.db.execute("INSERT INTO findings (id, target_id, fingerprint, rule_id, title, service_key, description, severity,"
+                   " confidence, classification, evidence_json, first_seen_at, last_seen_at) VALUES"
+                   " (?, ?, ?, 'TEST', ?, ?, 'd', 'info', 'low', ?, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                   (fid, tid(app), fid, f"title {fid}", service_key, cls, evidence))
+
+
+def test_follow_up_is_never_hidden(app):
+    # seen on a live lab run: a unit cited by confirmed findings AND a requires_manual_validation one, plus an
+    # Exploit-DB hypothesis without evidence refs; `coverage list --open` must show both
+    scan(app, "recon.tcp_ports", "recon.service_id", "smb")
+    assess(app)
+    t = tid(app)
+    items = C.derive(app.db, t, None)
+    reported = next(i for i in items if i.outcome == "no_issue_found" and i.module != "recon.service_id")
+    ref = json.dumps([{"run_id": reported.run_id, "module": reported.module, "unit": reported.unit,
+                       "observation": "x", "files": []}])
+    _finding(app, "F-confirm001", cls="confirmed_observation", evidence=ref)
+    assert by_module(C.derive(app.db, t, None))[(reported.module, reported.unit)].outcome == "reported"
+    _finding(app, "F-validate01", cls="requires_manual_validation", evidence=ref)
+    _finding(app, "F-hypo000001", cls="unverified_hypothesis", service_key="tcp/445")
+    _finding(app, "F-loose00001", cls="unverified_hypothesis")
+    _finding(app, "F-conf000001", cls="confirmed_observation")   # unattributed but definite: not an open item
+
+    items = by_module(C.derive(app.db, t, None))
+    assert items[(reported.module, reported.unit)].outcome == "needs_follow_up"
+    assert "F-validate01" in items[(reported.module, reported.unit)].findings
+    svc = [i for k, i in items.items() if k[0] == "recon.service_id"]
+    assert svc and all(i.outcome == "needs_follow_up" and "F-hypo000001" in i.findings for i in svc)
+    loose = items[("assessment", "F-loose00001")]
+    assert loose.outcome == "needs_follow_up" and "not tied to a check" in loose.reason
+    assert ("assessment", "F-conf000001") not in items
+
+    # an analyst decision clears it: the hypothesis marked confirmed makes the unit plainly reported again
+    app.db.execute("UPDATE findings SET analyst_classification = 'confirmed_observation' WHERE id = 'F-validate01'")
+    assert by_module(C.derive(app.db, t, None))[(reported.module, reported.unit)].outcome == "reported"

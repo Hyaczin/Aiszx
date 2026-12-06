@@ -351,7 +351,8 @@ def nikto(k: Knowledge) -> list[FindingDraft]:
 
 @rule("HTTP-008")
 def hostname_hints(k: Knowledge) -> list[FindingDraft]:
-    names = sorted({n for o in k.find("http.hostname_hints") for n in (o.value or [])})
+    tested = {e.get("host") for e in k.endpoints}   # accepted names get their own endpoint once enumerated
+    names = sorted({n for o in k.find("http.hostname_hints") for n in (o.value or [])} - tested)
     if not names:
         return []
     return [FindingDraft("HTTP-008", "Untested virtual host names referenced", "info", "high", MANUAL,
