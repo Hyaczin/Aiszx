@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import socket
 
 from aiszx.modules.base import (
     PERMANENT,
@@ -21,6 +22,13 @@ from aiszx.modules.base import (
     WorkUnit,
 )
 from aiszx.modules.http import _web as web
+
+
+def name_resolves(name: str) -> bool:
+    try:
+        return bool(socket.getaddrinfo(name, None))
+    except (OSError, UnicodeError):
+        return False
 
 
 _FAIL_RE = re.compile(r"^\+ \[FAIL\]\s*(.+)$", re.MULTILINE)
@@ -72,6 +80,15 @@ class Nikto(Module):
 
     def plan(self, ctx: PlanContext) -> list[WorkUnit]:
         return [WorkUnit(self.meta.id, ep.key, ep.inputs()) for ep in web.endpoints(ctx)]
+
+    def unit_skip_reason(self, unit: WorkUnit, ctx: PlanContext) -> str | None:
+        # Nikto 2.6 cannot reach a -vhost name that does not resolve on this machine, even with -h set to
+        # the IP: it prints "[FAIL] Unable to connect" at once. Skip with the fix instead of failing every run.
+        ep = web.Endpoint.from_inputs(dict(unit.inputs))
+        if not ep.is_vhost or name_resolves(ep.host):
+            return None
+        return (f"nikto needs {ep.host} to resolve on this machine; add `{ep.address} {ep.host}` to /etc/hosts "
+                f"and re-run")
 
     def build_commands(self, unit: WorkUnit, ctx: RunContext) -> list[Command]:
         ep = web.Endpoint.from_inputs(dict(unit.inputs))

@@ -123,6 +123,7 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     monkeypatch.setenv("FAKE_WEB_LOG", str(tmp_path / "web.log"))
     monkeypatch.setenv("FAKE_NMAP_LOG", str(tmp_path / "nmap.log"))
+    monkeypatch.setattr("aiszx.modules.http.nikto.name_resolves", lambda name: True)   # lab names: no real DNS
     wordlist = tmp_path / "words.txt"
     wordlist.write_text("admin\nuploads\n")
     cfg = tmp_path / "cfg"
@@ -198,6 +199,19 @@ def test_full_runs_recon_then_web_enumeration(app, tmp_path):
     assert urls == [f"http://{TARGET}/", f"https://{TARGET}/"]
     kinds = {r["kind"] for r in app.db.query("SELECT kind FROM evidence WHERE module_execution_id = ?", (shot["id"],))}
     assert "screenshot" in kinds
+
+
+def test_nikto_skips_a_vhost_that_does_not_resolve_locally(app, tmp_path, monkeypatch):
+    # Nikto 2.6 cannot scan a -vhost name this machine cannot resolve; the unit is skipped with the fix
+    monkeypatch.setattr("aiszx.modules.http.nikto.name_resolves", lambda name: False)
+    report = orch(app).start("default", TARGET, ["recon", "http.probe", "http.nikto"], command="full",
+                             run_params={"vhosts": ["box.htb"]})
+    nikto = {u["unit_key"]: u for u in ExecutionStore(app.db).units(report.execution_id)
+             if u["module_id"] == "http.nikto"}
+    assert nikto[f"http://{TARGET}:80"]["state"] == "COMPLETED"
+    vh = next(u for k, u in nikto.items() if "box.htb" in k)
+    assert vh["state"] == "SKIPPED" and f"{TARGET} box.htb" in vh["skip_reason"]
+    assert not any("-vhost" in a for a in web_calls(tmp_path, "nikto"))
 
 
 def test_enumerate_uses_latest_recon_and_profile_gates_noisy_modules(app, tmp_path):
