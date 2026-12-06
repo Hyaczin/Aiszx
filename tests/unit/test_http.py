@@ -9,7 +9,7 @@ from aiszx.app import AppContext
 from aiszx.modules.base import PlanContext
 from aiszx.modules.http import _web as web
 from aiszx.modules.http.content_discovery import parse_ferox, parse_gobuster
-from aiszx.modules.http.nikto import load_nikto
+from aiszx.modules.http.nikto import load_nikto, nikto_failure
 from aiszx.modules.http.probe import parse_ssl_cert_script, parse_tls
 from aiszx.modules.http.whatweb import load_whatweb
 from aiszx.modules.records import ServiceRecord
@@ -92,6 +92,14 @@ def test_tool_output_parsers():
                    {"path": "/x", "status": 200, "content_length": None, "location": None}]
     assert load_nikto('[{"vulnerabilities": [{"id": "1", "msg": "m"}]}]')[0]["msg"] == "m"
     assert load_nikto('{"broken": "json", "msg": "fallback item"')[0]["msg"] == "fallback item"
+
+
+def test_nikto_fail_line_is_a_failure_not_an_empty_scan():
+    # seen on a live lab run: Nikto 2.6 with -vhost printed only this, exited 0, and the unit looked clean
+    out = "- Nikto v2.6.0\n" + "-" * 75 + "\n+ [FAIL] Unable to connect to 10.0.0.5:80.\n"
+    assert nikto_failure(out) == "nikto did not scan: Unable to connect to 10.0.0.5:80."
+    assert "box.htb does not resolve" in nikto_failure(out, "box.htb")
+    assert nikto_failure("+ Target IP: 10.0.0.5\n+ 8219 requests: 0 errors and 8 items reported\n") is None
 
 
 # --- end to end with fake tools --------------------------------------------------------

@@ -6,7 +6,9 @@ import json
 import re
 
 from aiszx.modules.base import (
+    PERMANENT,
     Command,
+    CommandResult,
     Module,
     ModuleMeta,
     ModuleResult,
@@ -19,6 +21,22 @@ from aiszx.modules.base import (
     WorkUnit,
 )
 from aiszx.modules.http import _web as web
+
+
+_FAIL_RE = re.compile(r"^\+ \[FAIL\]\s*(.+)$", re.MULTILINE)
+
+
+def nikto_failure(stdout: str, vhost: str | None = None) -> str | None:
+    """Nikto exits 0 when it cannot reach the target and only prints "+ [FAIL] ..."; without this check the
+    unit looked completed with nothing found, and coverage counted it as clean."""
+    m = _FAIL_RE.search(stdout)
+    if not m:
+        return None
+    msg = f"nikto did not scan: {m.group(1).strip()[:300]}"
+    if vhost:
+        msg += (f" (seen with -vhost on Nikto 2.6 when {vhost} does not resolve on this machine; "
+                f"test with an /etc/hosts entry, or scan the name by hand)")
+    return msg
 
 
 def load_nikto(text: str) -> list[dict]:
@@ -66,6 +84,14 @@ class Nikto(Module):
         if ctx.options["tuning"]:
             argv += ["-Tuning", str(ctx.options["tuning"])]
         return [Command("nikto", argv, tool="nikto", targets=web.targets(ep), ok_exit_codes=(0, 1))]
+
+    def classify_failure(self, command: Command, result: CommandResult):
+        failure = super().classify_failure(command, result)
+        if failure or result.cancelled:
+            return failure
+        vhost = command.argv[command.argv.index("-vhost") + 1] if "-vhost" in command.argv else None
+        msg = nikto_failure(result.stdout(200_000), vhost)
+        return (PERMANENT, msg) if msg else None
 
     def parse(self, unit: WorkUnit, results, ctx: RunContext) -> ModuleResult:
         ep = web.Endpoint.from_inputs(dict(unit.inputs))
