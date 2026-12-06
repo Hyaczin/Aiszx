@@ -83,9 +83,11 @@ def test_tool_output_parsers():
     assert load_whatweb('[{"plugins": {"Apache": {}}}]')[0]["plugins"] == {"Apache": {}}
     assert len(load_whatweb('{"plugins": {"A": {}}},\n{"plugins": {"B": {}}}\n')) == 2  # line-per-object format
     assert load_whatweb("") == []
-    ferox = parse_ferox('{"type":"response","url":"http://a/x","status":200}\n{"type":"statistics"}\nnot json\n')
+    ferox = parse_ferox('{"type":"response","url":"http://a/x","status":200}\n{"type":"statistics"}\nnot json\n'
+                        '{"type":"response","url":"http://a/missing","status":404}\n')   # 404s are not paths
     assert [f["url"] for f in ferox] == ["http://a/x"]
-    gob = parse_gobuster("/admin (Status: 301) [Size: 312] [--> http://a/admin/]\n/x (Status: 200)\nnoise\n")
+    gob = parse_gobuster("/admin (Status: 301) [Size: 312] [--> http://a/admin/]\n/x (Status: 200)\nnoise\n"
+                         "/gone (Status: 404) [Size: 162]\n")
     assert gob == [{"path": "/admin", "status": 301, "content_length": 312, "location": "http://a/admin/"},
                    {"path": "/x", "status": 200, "content_length": None, "location": None}]
     assert load_nikto('[{"vulnerabilities": [{"id": "1", "msg": "m"}]}]')[0]["msg"] == "m"
