@@ -404,8 +404,13 @@ class ReportBuilder:
                 "priority": priority(r["severity"], r["confidence"], cls)}
 
     def s_findings(self) -> dict[str, Any]:
+        last = self.db.query_one("SELECT run_id, started_at, summary_json FROM executions WHERE target_id = ?"
+                                 " AND command = 'assess' AND status = 'COMPLETED'"
+                                 " ORDER BY started_at DESC, run_id DESC LIMIT 1", (self.target.id,))
+        not_checked = (json.loads(last["summary_json"] or "{}").get("not_checked") or {}) if last else {}
         rows = self.db.query("SELECT * FROM findings WHERE target_id = ?", (self.target.id,))
-        all_f = sorted((self._finding(r) for r in rows), key=lambda f: (-f["priority"], f["id"]))
+        all_f = sorted((self._finding(r) | {"not_checked": not_checked.get(r["id"])} for r in rows),
+                       key=lambda f: (-f["priority"], f["id"]))
         open_f = [f for f in all_f if f["status"] == "open" and f["classification"] != FALSE_POSITIVE]
         hidden = 0
         groups = []
@@ -414,9 +419,6 @@ class ReportBuilder:
             if cls == HYPOTHESIS and not self.settings.include_hypotheses:
                 hidden, items = len(items), []
             groups.append({"classification": cls, "label": label, "explanation": explanation, "entries": items})
-        last = self.db.query_one("SELECT run_id, started_at FROM executions WHERE target_id = ? AND command = 'assess'"
-                                 " AND status = 'COMPLETED' ORDER BY started_at DESC, run_id DESC LIMIT 1",
-                                 (self.target.id,))
         return {"groups": groups, "open_count": len(open_f) - hidden, "hypotheses_hidden": hidden,
                 "false_positives": [f for f in all_f if f["classification"] == FALSE_POSITIVE],
                 "not_reproduced": [f for f in all_f if f["status"] == "not_reproduced"

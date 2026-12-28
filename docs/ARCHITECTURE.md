@@ -1025,7 +1025,7 @@ Each milestone ends with: working code, tests passing on Windows and Linux (unit
 - **Fingerprint.** SHA-256 over (rule id, target, service key, location, discriminator). The ID is `F-` plus the first 10 hex characters.
 - **Schema.** Migration `0006_findings.sql` adds `findings` (current state per target, with analyst classification and notes) and `assessment_results` (a per-assessment snapshot used by the Milestone 8 comparison).
   - The spec's per-run findings table is realised as these two tables, so a finding's identity is stable across runs.
-  - Findings are never deleted; findings that are no longer produced get `status = not_reproduced`.
+  - Findings are never deleted; findings whose check ran again without producing them get `status = not_reproduced`. `aiszx.assessment.recheck` decides whether the check ran; if not (failed rule, no Exploit-DB lookup, unreadable result, or a port, page or path outside the latest scan), the finding stays `open` and the run summary records the reason under `not_checked`.
 - **Assessments are runs** (`command = 'assess'`, no units) whose output files are registered as evidence. `resume` ignores them, and `recon --force` checks only look at `recon`/`full` runs.
 - **Exploit-DB.** searchsploit is run locally through the plain process runner (it makes no network or target contact) with product + major.minor terms. Results are always `unverified_hypothesis` with low confidence.
 

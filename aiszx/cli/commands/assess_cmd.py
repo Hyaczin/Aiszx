@@ -23,7 +23,8 @@ def register(sub: argparse._SubParsersAction, common: argparse.ArgumentParser) -
     a = sub.add_parser("assess", parents=[common], help="turn collected observations into findings",
                        description="Applies the assessment rules to the latest result of every module across the "
                                    "target's runs, reconciles findings (stable IDs; analyst decisions kept; findings "
-                                   "that no longer appear become not_reproduced) and lists what to investigate next.")
+                                   "whose check ran again without producing them become not_reproduced, findings "
+                                   "whose check did not run stay open) and lists what to investigate next.")
     a.add_argument("target")
     a.add_argument("--no-exploitdb", action="store_true", help="skip offline searchsploit version hypotheses")
     a.add_argument("--json", action="store_true")
@@ -51,7 +52,8 @@ def register(sub: argparse._SubParsersAction, common: argparse.ArgumentParser) -
 
 def print_report(report: AssessmentReport, target: str, prefix: str) -> None:
     print(f"Assessment {report.run_id} of {target}: {len(report.findings)} finding(s) "
-          f"({sum(f.new for f in report.findings)} new, {len(report.not_reproduced)} no longer reproduced)")
+          f"({sum(f.new for f in report.findings)} new, {len(report.not_reproduced)} no longer reproduced, "
+          f"{len(report.not_checked)} not checked)")
     print(f"  based on runs: {', '.join(report.knowledge_runs) or '-'}")
     if report.findings:
         print(table([(f.id, SEV_TAG[f.draft.severity], f.draft.confidence, CLS_TAG[f.classification],
@@ -62,6 +64,10 @@ def print_report(report: AssessmentReport, target: str, prefix: str) -> None:
         print("\nInvestigate next (manual, within authorised scope):")
         for i, p in enumerate(report.paths[:12], 1):
             print(f"  {i:>2}. [{SEV_TAG[p['severity']]}] {p['step']}  ({p['finding']})")
+    if report.not_checked:
+        print("\nNot checked this time (kept open; this is not evidence of a fix):")
+        for fid, reason in report.not_checked.items():
+            print(f"  {fid}  {reason}")
     for note in report.limitations:
         print(f"note: {note}")
     print(f"\nDetails: {prefix} findings show <ID>   |   dismiss: {prefix} findings mark <ID> --as false_positive --note ...")

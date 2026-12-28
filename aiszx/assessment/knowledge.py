@@ -35,12 +35,15 @@ class Knowledge:
     observations: list[Observation] = field(default_factory=list)
     services: list[ServiceRecord] = field(default_factory=list)
     services_run: str | None = None
+    services_execution: str | None = None
+    web_execution: str | None = None
     endpoints: list[dict] = field(default_factory=list)
     resources: list[dict] = field(default_factory=list)
     technologies: list[dict] = field(default_factory=list)
     results: dict[tuple[str, str], dict] = field(default_factory=dict)   # (module, unit) → parsed result
     runs_used: list[str] = field(default_factory=list)
     unreadable: list[str] = field(default_factory=list)                 # results that could not be loaded
+    unreadable_units: set[tuple[str, str]] = field(default_factory=set)  # their (module, unit)
 
     def find(self, key: str) -> list[Observation]:
         return [o for o in self.observations if o.key == key]
@@ -77,6 +80,7 @@ def gather(db: Database, data_dir: Path, target_id: str, target_name: str, run_i
             if not isinstance(data, dict):
                 raise ValueError("not a JSON object")
         except (OSError, ValueError) as exc:
+            k.unreadable_units.add(key)
             # missing or corrupted (e.g. disk full, manual edit): say so, and fall back to an older result if any
             k.unreadable.append(f"{row['module_id']} ({row['unit_key']}, run {row['run_id']}): parsed/result.json "
                                 f"could not be read ({exc.__class__.__name__}); an older result is used if one exists. "
@@ -93,9 +97,10 @@ def gather(db: Database, data_dir: Path, target_id: str, target_name: str, run_i
 
     store = ReconStore(db)
     snap = store.latest_services(target_id)
-    k.services, k.services_run = snap.services, snap.run_id
+    k.services, k.services_run, k.services_execution = snap.services, snap.run_id, snap.execution_id
     web = store.latest_web_execution(target_id)
     if web:
+        k.web_execution = web[0]
         w = store.web_for_execution(web[0])
         k.endpoints = [dict(r) for r in w["endpoints"]]
         k.resources = [dict(r) for r in w["resources"]]

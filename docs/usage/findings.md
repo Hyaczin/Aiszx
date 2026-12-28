@@ -29,5 +29,6 @@ Rules cover:
 Offline `searchsploit` matches on product versions become **unverified hypotheses with low confidence**, never claims.
 
 - **An open port alone is never a finding,** and no finding claims access is possible. Next steps describe what a person should validate within the authorised scope.
-- **Stable IDs:** a finding keeps its ID across assessments. One that stops appearing becomes `not_reproduced` and is kept. Analyst decisions (`findings mark`) persist, and false positives drop out of the investigation list.
+- **Stable IDs:** a finding keeps its ID across assessments. When its check runs again and no longer finds it, it becomes `not_reproduced` and is kept. Analyst decisions (`findings mark`) persist, and false positives drop out of the investigation list.
+- **Not checked is not fixed:** a finding stays `open` when its check did not run: a rule failed, the Exploit-DB lookup was skipped or failed, a stored result was unreadable, or the latest scan did not cover that port, page or path. `assess`, `compare` and the report say which findings and why.
 - **Output:** each assessment writes `findings/findings.json` and `assessment/investigation.json` into its run directory, registered as evidence.

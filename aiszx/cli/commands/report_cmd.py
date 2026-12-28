@@ -154,6 +154,7 @@ def print_compare(result: dict[str, Any]) -> None:
         else:
             lines += [f"  + {f['id']} [{SEV.get(f['severity'], f['severity'])}] {f['title']}" for f in c["new"]]
             lines += [f"  - {f['id']} {f['title']} (no longer reproduced; kept)" for f in c["not_reproduced"]]
+            lines += [f"  ? {f['id']} {f['title']} (not checked: {f['reason']})" for f in c["not_checked"]]
             for f in c["changed"]:
                 diffs = ", ".join(f"{k} {v['before']} → {v['after']}" for k, v in f["changes"].items())
                 lines.append(f"  ~ {f['id']} {f['title']}: {diffs}")
