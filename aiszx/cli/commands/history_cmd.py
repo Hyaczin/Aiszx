@@ -26,7 +26,8 @@ def register(sub: argparse._SubParsersAction, common: argparse.ArgumentParser) -
 
 def _counts(row) -> str:
     summary = json.loads(row["summary_json"] or "{}")
-    return ", ".join(f"{n} {s.lower()}" for s, n in sorted(summary.items())) or "-"
+    counts = {s: len(n) if isinstance(n, dict) else n for s, n in summary.items()}   # assess: not_checked has reasons
+    return ", ".join(f"{n} {s.lower()}" for s, n in sorted(counts.items())) or "-"
 
 
 def cmd_history(ctx: AppContext, args: argparse.Namespace) -> int:

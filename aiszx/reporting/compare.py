@@ -12,7 +12,8 @@ category, each between the two runs that hold that kind of data:
                  version changes) and discovered resources (new/no longer found). Technologies and
                  resources are only compared when both runs ran the module that produces them.
 * **findings**   between two assessments: new, no longer reproduced, and severity/confidence/
-                 classification changes. Nothing is deleted when a finding stops reproducing.
+                 classification changes. A finding whose check did not run in the later assessment is
+                 listed as not checked, never as no longer reproduced. Nothing is deleted.
 
 A run counts as holding a category when the module that produces it completed in that run, even with
 no results (a finished scan that found nothing is a valid snapshot), or when it stored rows of that kind.
@@ -202,7 +203,17 @@ class Comparator:
                 "SELECT r.finding_id, r.severity, r.confidence, r.classification, f.title, f.service_key, f.location"
                 " FROM assessment_results r JOIN findings f ON f.id = r.finding_id WHERE r.assessment_id = ?", (eid,))}
 
+        def carried(eid: str) -> dict[str, Any]:
+            """Findings the assessment kept open because their check did not run: id → (finding, reason)."""
+            row = self.db.query_one("SELECT summary_json FROM executions WHERE id = ?", (eid,))
+            reasons = json.loads(row["summary_json"] or "{}").get("not_checked") or {}
+            found = {fid: self.db.query_one("SELECT *, id AS finding_id FROM findings WHERE id = ?", (fid,))
+                     for fid in reasons}
+            return {fid: (r, reasons[fid]) for fid, r in found.items() if r is not None}
+
         fa, fb = snap(a.id), snap(b.id)
+        kept_a, kept_b = carried(a.id), carried(b.id)
+        before = {**{fid: r for fid, (r, _) in kept_a.items()}, **fa}
 
         def brief(r) -> dict[str, Any]:
             return {"id": r["finding_id"], "title": r["title"], "severity": r["severity"], "confidence": r["confidence"],
@@ -214,8 +225,9 @@ class Comparator:
                      if fa[fid][f] != fb[fid][f]}
             if diffs:
                 changed.append({"id": fid, "title": fb[fid]["title"], "changes": diffs})
-        return {"new": [brief(fb[i]) for i in sorted(fb.keys() - fa.keys())],
-                "not_reproduced": [brief(fa[i]) for i in sorted(fa.keys() - fb.keys())],
+        return {"new": [brief(fb[i]) for i in sorted(fb.keys() - before.keys())],
+                "not_reproduced": [brief(before[i]) for i in sorted(before.keys() - fb.keys() - kept_b.keys())],
+                "not_checked": [{**brief(r), "reason": why} for _, (r, why) in sorted(kept_b.items())],
                 "changed": changed}
 
     # -- entry point ---------------------------------------------------------

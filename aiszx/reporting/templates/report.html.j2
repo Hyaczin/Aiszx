@@ -172,6 +172,7 @@ Unverified hypotheses are labelled and shown with dashed borders; they are not c
 <h4>{{ f.id }} · {{ f.title }}</h4>
 <div class="meta-line">{{ sevbadge(f.severity) }} <span>confidence: {{ f.confidence }}</span> {{ clsbadge(f.classification) }}{% if f.analyst_classification %}<span>(analyst)</span>{% endif %}
 <span>where: {{ f.where or "-" }}</span><span>rule {{ f.rule_id }}</span><span>first seen {{ f.first_seen_at }}</span><span>last seen {{ f.last_seen_at }}</span></div>
+{% if f.not_checked %}<p><b>Not checked in the latest assessment:</b> {{ f.not_checked }}. Still open from the earlier one.</p>{% endif %}
 <p>{{ f.description }}</p>
 {% if f.impact %}<p><b>Impact:</b> {{ f.impact }}</p>{% endif %}
 {% if f.recommendation %}<p><b>Recommendation:</b> {{ f.recommendation }}</p>{% endif %}
@@ -187,7 +188,7 @@ Unverified hypotheses are labelled and shown with dashed borders; they are not c
 {% for f in findings.false_positives %}<tr><td>{{ f.id }}</td><td>{{ f.title }}</td><td>{{ f.analyst_notes or "-" }}</td></tr>{% endfor %}
 </table></div>{% endif %}
 {% if findings.not_reproduced %}<h3>No longer reproduced ({{ findings.not_reproduced|length }})</h3>
-<p class="muted">Seen in earlier assessments but not in the latest one. Kept for the record; the original evidence is unchanged.</p>
+<p class="muted">Seen in earlier assessments; the check ran again and no longer found them. Kept for the record; the original evidence is unchanged.</p>
 <div class="scroll"><table><tr><th>ID</th><th>Finding</th><th>Severity</th><th>Last seen</th></tr>
 {% for f in findings.not_reproduced %}<tr><td>{{ f.id }}</td><td>{{ f.title }}</td><td>{{ sevbadge(f.severity) }}</td><td>{{ f.last_seen_at }}</td></tr>{% endfor %}
 </table></div>{% endif %}

@@ -4,7 +4,8 @@
   ``<run>/assessment``; every finding seen is snapshotted in ``assessment_results``.
 * Findings are identified by a stable fingerprint (rule, target, service, location, discriminator):
   the same issue keeps its ID across assessments; analyst decisions (false positive, confirmed, …)
-  are kept. Findings no longer produced become ``not_reproduced`` and are never deleted.
+  are kept. Findings whose check ran again without producing them become ``not_reproduced``; findings whose
+  check did not run stay open and are listed as ``not_checked`` with the reason. Nothing is ever deleted.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from aiszx import __version__
 from aiszx.assessment import exploitdb
 from aiszx.assessment.knowledge import Knowledge, gather
 from aiszx.assessment.model import FALSE_POSITIVE, FindingDraft, finding_id, priority
+from aiszx.assessment.recheck import Recheck
 from aiszx.assessment.rules import RULES
 from aiszx.core.fsutil import atomic_write_text
 from aiszx.core.process import ProcessRunner
@@ -57,6 +59,7 @@ class AssessmentReport:
     paths: list[dict[str, Any]]
     limitations: list[str] = field(default_factory=list)
     knowledge_runs: list[str] = field(default_factory=list)
+    not_checked: dict[str, str] = field(default_factory=dict)      # open finding id → why its check did not run
 
 
 def investigation_paths(findings: list[Finding]) -> list[dict[str, Any]]:
@@ -92,29 +95,38 @@ class Assessor:
         t = self.app.tool_inventory(registry).detect(["searchsploit"]).tools["searchsploit"]
         return t.launch if t.status == "ok" else None
 
-    def drafts(self, k: Knowledge, *, exploitdb_lookup: bool = True) -> tuple[list[FindingDraft], list[str]]:
+    def drafts(self, k: Knowledge, *, exploitdb_lookup: bool = True
+               ) -> tuple[list[FindingDraft], list[str], dict[str, str]]:
+        """Drafts, limitation notes, and the rules that did not (fully) run: rule id → why."""
         drafts: list[FindingDraft] = []
         notes: list[str] = []
+        skipped: dict[str, str] = {}
         for rule_id, fn in RULES.items():
             try:
                 drafts.extend(fn(k))
             except Exception as exc:  # one broken rule must not stop the assessment
                 notes.append(f"rule {rule_id} failed: {exc!r}")
+                skipped[rule_id] = f"rule {rule_id} failed"
         if exploitdb_lookup:
             launch = self._searchsploit_launch()
             if launch:
                 more, extra = exploitdb.lookup(self.runner, launch, k)
                 drafts += more
                 notes += extra
+                if extra:
+                    skipped[exploitdb.RULE_ID] = "a searchsploit lookup failed"
             else:
                 notes.append("searchsploit not available: no version-based hypotheses (see `tools missing`)")
-        return drafts, notes
+                skipped[exploitdb.RULE_ID] = "searchsploit is not available"
+        else:
+            skipped[exploitdb.RULE_ID] = "the Exploit-DB lookup was skipped"
+        return drafts, notes, skipped
 
     def run(self, engagement_slug: str, target_raw: str, *, exploitdb_lookup: bool = True) -> AssessmentReport:
         eng = self.app.engagements().get(engagement_slug)
         target = self.app.targets().get(eng, target_raw)
         k = gather(self.db, self.app.config.data_dir, target.id, target.canonical)
-        drafts, notes = self.drafts(k, exploitdb_lookup=exploitdb_lookup)
+        drafts, notes, skipped = self.drafts(k, exploitdb_lookup=exploitdb_lookup)
         notes = list(k.unreadable) + notes
         if not k.results:
             notes.append("no completed module results yet: run `recon`/`enumerate` first")
@@ -161,8 +173,18 @@ class Assessor:
                 self.db.execute(
                     "INSERT INTO assessment_results (assessment_id, finding_id, severity, confidence, classification)"
                     " VALUES (?, ?, ?, ?, ?)", (eid, fid, d.severity, d.confidence, findings[-1].classification))
-            gone = [r["id"] for r in self.db.query("SELECT id FROM findings WHERE target_id = ? AND status = 'open'",
-                                                   (target.id,)) if r["id"] not in seen_ids]
+            recheck = Recheck(self.db, self.app.config.data_dir, k, skipped)
+            gone: list[str] = []
+            not_checked: dict[str, str] = {}
+            for r in self.db.query("SELECT * FROM findings WHERE target_id = ? AND status = 'open' ORDER BY id",
+                                   (target.id,)):
+                if r["id"] in seen_ids:
+                    continue
+                reason = recheck.missing(r)
+                if reason:
+                    not_checked[r["id"]] = reason
+                else:
+                    gone.append(r["id"])
             for fid in gone:
                 self.db.execute("UPDATE findings SET status = 'not_reproduced' WHERE id = ?", (fid,))
 
@@ -172,7 +194,7 @@ class Assessor:
             "assessed_at": now, "target": target.canonical, "engagement": eng.slug, "runs_used": k.runs_used,
             "findings": [{"id": f.id, "new": f.new, "classification": f.classification, **f.draft.to_dict()}
                          for f in findings],
-            "not_reproduced": gone, "limitations": notes,
+            "not_reproduced": gone, "not_checked": not_checked, "limitations": notes,
         }
         atomic_write_text(run.path / "findings" / "findings.json", json.dumps(out, indent=2, default=str))
         atomic_write_text(run.path / "assessment" / "investigation.json", json.dumps(paths, indent=2))
@@ -181,5 +203,6 @@ class Assessor:
                 register_evidence(self.store, eid=eid, target_id=target.id, unit_id=None, attempt=None,
                                   adir=run.path / sub, run_dir=run.path, tools=None)
             self.store.update_execution(eid, status=EXEC_COMPLETED, ended_at=iso(), summary_json={
-                "findings": len(findings), "new": sum(f.new for f in findings), "not_reproduced": len(gone)})
-        return AssessmentReport(eid, run.run_id, run.path, findings, gone, paths, notes, k.runs_used)
+                "findings": len(findings), "new": sum(f.new for f in findings), "not_reproduced": len(gone),
+                "not_checked": not_checked})
+        return AssessmentReport(eid, run.run_id, run.path, findings, gone, paths, notes, k.runs_used, not_checked)

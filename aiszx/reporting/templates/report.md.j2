@@ -297,6 +297,10 @@ No assessment has been run yet.
 |---|---|---|---|---|---|---|
 | {{ f.severity|sev }} | {{ f.confidence }} | {{ f.classification|cls }}{% if f.analyst_classification %} (analyst){% endif %} | {{ f.where or "-" }} | {{ f.rule_id }} | {{ f.first_seen_at }} | {{ f.last_seen_at }} |
 
+{% if f.not_checked %}
+**Not checked in the latest assessment:** {{ f.not_checked }}. Still open from the earlier one.
+
+{% endif %}
 {{ f.description }}
 
 {% if f.impact %}**Impact:** {{ f.impact }}
@@ -338,7 +342,7 @@ None.
 {% if findings.not_reproduced %}
 ### No longer reproduced ({{ findings.not_reproduced|length }})
 
-Seen in earlier assessments but not in the latest one. Kept for the record; the original evidence is unchanged.
+Seen in earlier assessments; the check ran again and no longer found them. Kept for the record; the original evidence is unchanged.
 
 | ID | Finding | Severity | Last seen |
 |---|---|---|---|
